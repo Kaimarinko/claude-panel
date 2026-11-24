@@ -16,7 +16,9 @@ public enum LinkBuilder {
     }
 
     public static func url(prompt: String, folder: String) -> URL? {
-        URL(string: "claude://code/new?q=\(encode(prompt))&folder=\(encode(folder))")
+        guard let q = prompt.addingPercentEncoding(withAllowedCharacters: unreserved),
+              let f = folder.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+        return URL(string: "claude://code/new?q=\(q)&folder=\(f)")
     }
 
     public static func startsWithSlash(_ prompt: String) -> Bool {

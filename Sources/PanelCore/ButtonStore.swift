@@ -6,6 +6,11 @@ public enum LoadResult: Equatable, Sendable {
     case corrupt(String)
 }
 
+public enum ButtonStoreError: Error, Equatable, Sendable {
+    /// The file on disk differs from what the caller last loaded or saved.
+    case changedOnDisk
+}
+
 public struct ButtonStore: Sendable {
     public static let currentVersion = 1
 
@@ -24,34 +29,81 @@ public struct ButtonStore: Sendable {
         return ButtonStore(fileURL: base.appendingPathComponent("Claude Panel/buttons.json"))
     }
 
+    /// Raw bytes of the file, or nil when it doesn't exist.
+    public func readFile() throws -> Data? {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        return try Data(contentsOf: fileURL)
+    }
+
+    /// Reads and parses the file in one step.
     public func load() -> LoadResult {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return .missing }
         do {
-            let data = try Data(contentsOf: fileURL)
-            let file = try JSONDecoder().decode(ButtonFile.self, from: data)
-            guard file.version == Self.currentVersion else {
-                return .corrupt("Unsupported version \(file.version); this app reads version \(Self.currentVersion).")
-            }
-            return .loaded(file.buttons)
+            guard let data = try readFile() else { return .missing }
+            return Self.parse(data)
         } catch {
-            return .corrupt(String(describing: error))
+            return .corrupt("Couldn't read the file: \(error.localizedDescription)")
         }
     }
 
-    /// Copies the current file to buttons.previous.json, then writes atomically.
-    /// Callers must not call this while the file is corrupt (PanelModel enforces that).
-    public func save(_ buttons: [PanelButton]) throws {
-        let fm = FileManager.default
-        try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if fm.fileExists(atPath: fileURL.path) {
-            if fm.fileExists(atPath: previousURL.path) {
-                try fm.removeItem(at: previousURL)
+    private struct VersionProbe: Decodable { let version: Int }
+
+    public static func parse(_ data: Data) -> LoadResult {
+        let decoder = JSONDecoder()
+        do {
+            let probe = try decoder.decode(VersionProbe.self, from: data)
+            guard probe.version == currentVersion else {
+                return .corrupt("Unsupported version \(probe.version); this app reads version \(currentVersion).")
             }
-            try fm.copyItem(at: fileURL, to: previousURL)
+            let file = try decoder.decode(ButtonFile.self, from: data)
+            var seen = Set<UUID>()
+            for button in file.buttons where !seen.insert(button.id).inserted {
+                return .corrupt("Duplicate button id \(button.id.uuidString)")
+            }
+            return .loaded(file.buttons)
+        } catch let error as DecodingError {
+            return .corrupt(describe(error))
+        } catch {
+            return .corrupt("Invalid JSON")
+        }
+    }
+
+    private static func describe(_ error: DecodingError) -> String {
+        func path(_ context: DecodingError.Context) -> String {
+            let joined = context.codingPath.map(\.stringValue).joined(separator: ".")
+            return joined.isEmpty ? "top level" : joined
+        }
+        switch error {
+        case .dataCorrupted: return "Invalid JSON"
+        case .keyNotFound(let key, _): return "Missing field '\(key.stringValue)'"
+        case .typeMismatch(_, let context), .valueNotFound(_, let context): return "Wrong type at \(path(context))"
+        @unknown default: return "Invalid JSON"
+        }
+    }
+
+    /// Writes `buttons` and returns the bytes written. Throws `.changedOnDisk`, without
+    /// writing, if the file's current bytes differ from `expectedSnapshot` (nil = no file).
+    /// Copies the current file to buttons.previous.json first, replacing it safely.
+    /// Callers must not call this while the file is corrupt (PanelModel enforces that).
+    @discardableResult
+    public func save(_ buttons: [PanelButton], expectedSnapshot: Data?) throws -> Data {
+        let fm = FileManager.default
+        guard try readFile() == expectedSnapshot else { throw ButtonStoreError.changedOnDisk }
+        let folder = fileURL.deletingLastPathComponent()
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if expectedSnapshot != nil {
+            let temp = folder.appendingPathComponent(".buttons.previous.tmp")
+            if fm.fileExists(atPath: temp.path) { try fm.removeItem(at: temp) }
+            try fm.copyItem(at: fileURL, to: temp)
+            if fm.fileExists(atPath: previousURL.path) {
+                _ = try fm.replaceItemAt(previousURL, withItemAt: temp)
+            } else {
+                try fm.moveItem(at: temp, to: previousURL)
+            }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(ButtonFile(version: Self.currentVersion, buttons: buttons))
         try data.write(to: fileURL, options: .atomic)
+        return data
     }
 }

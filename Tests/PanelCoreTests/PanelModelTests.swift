@@ -3,9 +3,11 @@ import Testing
 @testable import PanelCore
 
 @MainActor
-struct PanelModelTests {
+final class PanelModelTests {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var fileURL: URL { dir.appendingPathComponent("buttons.json") }
+
+    deinit { try? FileManager.default.removeItem(at: dir) }
 
     func makeModel() -> PanelModel { PanelModel(store: ButtonStore(fileURL: fileURL)) }
     func names(_ model: PanelModel) -> [String] { model.buttons.map(\.name) }
@@ -86,5 +88,66 @@ struct PanelModelTests {
         #expect(model.delete(id: UUID()) == false)
         #expect(model.lastSaveError == "That button no longer exists.")
         #expect(names(model) == ["A"])
+    }
+
+    @Test func noOpMutationDoesNotTouchThePreviousCopy() throws {
+        let model = seeded(["A", "B"])
+        #expect(model.delete(id: model.buttons[1].id))
+        #expect(model.move(id: model.buttons[0].id, toIndex: 0))
+        let previous = try JSONDecoder().decode(ButtonFile.self, from: Data(contentsOf: dir.appendingPathComponent("buttons.previous.json")))
+        #expect(previous.buttons.map(\.name) == ["A", "B"])
+    }
+
+    @Test func editsOnDiskAreNotOverwritten() throws {
+        let model = seeded(["A"])
+        let theirs = try JSONEncoder().encode(ButtonFile(version: 1, buttons: [PanelButton(name: "Theirs", prompt: "t", folder: "/x")]))
+        try theirs.write(to: fileURL)
+        #expect(model.add(PanelButton(name: "B", prompt: "b", folder: "/x")) == false)
+        #expect(model.lastSaveError == "buttons.json changed outside the panel, so it was reloaded. Try again.")
+        #expect(try Data(contentsOf: fileURL) == theirs)
+        #expect(names(model) == ["Theirs"])
+        #expect(model.add(PanelButton(name: "B", prompt: "b", folder: "/x")))
+        #expect(names(makeModel()) == ["Theirs", "B"])
+    }
+
+    @Test func aFileAppearingAfterAMissingLoadIsNotOverwritten() throws {
+        let model = makeModel()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let theirs = try JSONEncoder().encode(ButtonFile(version: 1, buttons: [PanelButton(name: "Theirs", prompt: "t", folder: "/x")]))
+        try theirs.write(to: fileURL)
+        #expect(model.add(PanelButton(name: "A", prompt: "a", folder: "/x")) == false)
+        #expect(try Data(contentsOf: fileURL) == theirs)
+        #expect(names(model) == ["Theirs"])
+    }
+
+    @Test func aCorruptEditOnDiskReloadsIntoTheErrorState() throws {
+        let model = seeded(["A"])
+        try Data("{ broken".utf8).write(to: fileURL)
+        #expect(model.add(PanelButton(name: "B", prompt: "b", folder: "/x")) == false)
+        #expect(model.state == .error("Invalid JSON"))
+    }
+
+    @Test func repeatedAddsKeepTheSnapshotCurrent() {
+        let model = seeded(["A", "B", "C"])
+        #expect(names(makeModel()) == ["A", "B", "C"])
+        #expect(model.lastSaveError == nil)
+    }
+
+    @Test func saveFailureLeavesStateUnchanged() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let blocker = dir.appendingPathComponent("blocker")
+        try Data("x".utf8).write(to: blocker)
+        let model = PanelModel(store: ButtonStore(fileURL: blocker.appendingPathComponent("buttons.json")))
+        #expect(model.add(PanelButton(name: "A", prompt: "a", folder: "/x")) == false)
+        #expect(model.state == .ready([]))
+        #expect(model.lastSaveError?.hasPrefix("Couldn't save") == true)
+    }
+
+    @Test func moveClampsOutOfRangeIndexes() {
+        let model = seeded(["A", "B", "C"])
+        #expect(model.move(id: model.buttons[0].id, toIndex: 99))
+        #expect(names(model) == ["B", "C", "A"])
+        #expect(model.move(id: model.buttons[2].id, toIndex: -5))
+        #expect(names(model) == ["A", "B", "C"])
     }
 }

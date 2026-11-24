@@ -28,7 +28,7 @@ public enum ColorHex {
 
     /// Formats 0...1 components as "#RRGGBB", clamping out-of-range values.
     public static func format(r: Double, g: Double, b: Double) -> String {
-        func channel(_ x: Double) -> Int { Int((min(max(x, 0), 1) * 255).rounded()) }
+        func channel(_ x: Double) -> Int { x.isNaN ? 0 : Int((min(max(x, 0), 1) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", channel(r), channel(g), channel(b))
     }
 }

@@ -28,5 +28,7 @@ struct PanelLayoutTests {
         #expect(!PanelLayout.isUsable(frame: CGRect(x: 5000, y: 700, width: 318, height: 110), screens: screens))
         #expect(!PanelLayout.isUsable(frame: CGRect(x: 1430, y: 700, width: 318, height: 110), screens: screens))
         #expect(!PanelLayout.isUsable(frame: CGRect(x: 100, y: 100, width: 318, height: 110), screens: []))
+        // Exactly 40pt of overlap in both directions counts as usable.
+        #expect(PanelLayout.isUsable(frame: CGRect(x: 1400, y: 860, width: 318, height: 110), screens: screens))
     }
 }

@@ -17,6 +17,10 @@ struct ColorHexTests {
         #expect(ColorHex.format(r: 2, g: -1, b: 0) == "#FF0000")
     }
 
+    @Test func nanFormatsAsZeroInsteadOfTrapping() {
+        #expect(ColorHex.format(r: .nan, g: 1, b: .nan) == "#00FF00")
+    }
+
     @Test func roundTripsPresetColours() throws {
         for hex in ["#8E8E93", "#34C759", "#0A84FF", "#BF5AF2", "#FF375F", "#FF9F0A", "#FFD60A", "#FF453A"] {
             let rgb = try #require(ColorHex.parse(hex))

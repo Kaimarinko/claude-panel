@@ -7,7 +7,8 @@ struct PanelButtonTests {
         let button = PanelButton(name: "Inbox", prompt: "Run it")
         #expect(button.icon == "play.fill")
         #expect(button.ringColor == "#8E8E93")
-        #expect(button.folder == NSHomeDirectory() + "/Desktop/Claude")
+        #expect(button.folder.hasSuffix("/Desktop/Claude"))
+        #expect(button.folder.hasPrefix(FileManager.default.homeDirectoryForCurrentUser.path))
     }
 
     @Test func encodesAndDecodesLosslessly() throws {

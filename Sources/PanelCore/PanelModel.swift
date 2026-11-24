@@ -11,13 +11,30 @@ public final class PanelModel: ObservableObject {
     @Published public private(set) var state: State
     public private(set) var lastSaveError: String?
     private let store: ButtonStore
+    /// Raw bytes on disk when we last loaded or saved (nil = no file).
+    private var snapshot: Data?
 
     public init(store: ButtonStore) {
         self.store = store
-        switch store.load() {
-        case .loaded(let buttons): state = .ready(buttons)
-        case .missing: state = .ready([])
-        case .corrupt(let message): state = .error(message)
+        state = .ready([])
+        reloadFromDisk()
+    }
+
+    private func reloadFromDisk() {
+        do {
+            snapshot = try store.readFile()
+            guard let data = snapshot else {
+                state = .ready([])
+                return
+            }
+            switch ButtonStore.parse(data) {
+            case .loaded(let buttons): state = .ready(buttons)
+            case .missing: state = .ready([])
+            case .corrupt(let message): state = .error(message)
+            }
+        } catch {
+            snapshot = nil
+            state = .error("Couldn't read the file: \(error.localizedDescription)")
         }
     }
 
@@ -85,11 +102,19 @@ public final class PanelModel: ObservableObject {
             lastSaveError = "That button no longer exists."
             return false
         }
+        if list == buttons {
+            lastSaveError = nil
+            return true
+        }
         do {
-            try store.save(list)
+            snapshot = try store.save(list, expectedSnapshot: snapshot)
             state = .ready(list)
             lastSaveError = nil
             return true
+        } catch ButtonStoreError.changedOnDisk {
+            reloadFromDisk()
+            lastSaveError = "buttons.json changed outside the panel, so it was reloaded. Try again."
+            return false
         } catch {
             lastSaveError = "Couldn't save buttons.json: \(error.localizedDescription)"
             return false
