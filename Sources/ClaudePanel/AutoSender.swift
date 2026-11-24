@@ -40,7 +40,7 @@ final class AutoSender {
 
     /// Call right after the link opened. `wasRunning` must be captured before opening it.
     /// A newer call cancels a send that is still waiting; the cancelled one never reports.
-    func send(wasRunning: Bool, completion: @escaping @MainActor (Result) -> Void) {
+    func send(wasRunning: Bool, isStillCurrent: @escaping @MainActor () -> Bool, completion: @escaping @MainActor (Result) -> Void) {
         cancel()
 
         guard AXIsProcessTrusted() else {
@@ -58,7 +58,7 @@ final class AutoSender {
         }
 
         pending = Task { @MainActor [weak self] in
-            let result = await self?.waitAndSend(wasRunning: wasRunning) ?? .failed(label: "Not sent", detail: "Cancelled.")
+            let result = await self?.waitAndSend(wasRunning: wasRunning, isStillCurrent: isStillCurrent) ?? .failed(label: "Not sent", detail: "Cancelled.")
             guard !Task.isCancelled else { return }
             self?.pending = nil
             completion(result)
@@ -69,7 +69,7 @@ final class AutoSender {
         NSWorkspace.shared.frontmostApplication?.bundleIdentifier == claudeBundleID
     }
 
-    private func waitAndSend(wasRunning: Bool) async -> Result {
+    private func waitAndSend(wasRunning: Bool, isStillCurrent: @MainActor () -> Bool) async -> Result {
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: Self.frontTimeout)
         while !Self.isClaudeFront() {
@@ -92,7 +92,7 @@ final class AutoSender {
             return .failed(label: "Not sent", detail: "Claude Panel's own window was in use, so nothing was pressed. Press Enter in Claude.")
         }
         // Task.sleep can return normally after cancel(), so check again right before posting.
-        guard !Task.isCancelled else {
+        guard !Task.isCancelled, isStillCurrent() else {
             return .failed(label: "Not sent", detail: "Cancelled.")
         }
 

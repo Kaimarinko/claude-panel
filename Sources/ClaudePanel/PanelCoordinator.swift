@@ -18,6 +18,7 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     private var editorPreviousApp: NSRunningApplication?
     private var escMonitor: Any?
     private var autoSender: AutoSender!
+    private var pressGate = PressGate()
 
     init(model: PanelModel, loginItem: LoginItem?) {
         self.model = model
@@ -31,6 +32,8 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     func run(_ button: PanelButton, completion: @escaping @MainActor (RunOutcome) -> Void) {
         // Any press drops a pending send first, so it can't land on this press's trust prompt.
         autoSender.cancel()
+        // A press whose link is still opening can't be cancelled yet; the token lets it notice later.
+        let token = pressGate.begin()
         guard isExistingDirectory(button.folder) else {
             completion(.failed(label: "Folder missing", detail: "Folder not found: \(button.folder)"))
             return
@@ -50,8 +53,8 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
                 }
                 // The press flash ends here; a later send problem arrives as a second, failed outcome.
                 completion(.opened)
-                guard autoSend, let self else { return }
-                self.autoSender.send(wasRunning: wasRunning) { result in
+                guard autoSend, let self, self.pressGate.isCurrent(token) else { return }
+                self.autoSender.send(wasRunning: wasRunning, isStillCurrent: { [weak self] in self?.pressGate.isCurrent(token) ?? false }) { result in
                     if case .failed(let label, let detail) = result {
                         completion(.failed(label: label, detail: detail))
                     }
