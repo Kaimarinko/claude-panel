@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import PanelCore
+import QuartzCore
 import SwiftUI
 
 @MainActor
@@ -125,12 +126,19 @@ final class PanelController {
         let size = Self.size(for: state)
         let frame = panel.frame
         guard frame.size != size else { return }
+        let newFrame = NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height)
         isPlacingProgrammatically = true
-        panel.setFrame(
-            NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
-            display: true,
-            animate: false
-        )
+        // No implicit Core Animation on the layer-backed container, effect view or hosting layer while resizing.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            context.allowsImplicitAnimation = false
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            panel.setFrame(newFrame, display: false, animate: false)
+            anchorView.layoutSubtreeIfNeeded()
+            panel.displayIfNeeded()
+            CATransaction.commit()
+        }
         isPlacingProgrammatically = false
         DispatchQueue.main.async { [weak self] in
             self?.panel.invalidateShadow()
