@@ -74,10 +74,11 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
         popover.contentViewController?.view.window?.makeKey()
         // Esc closes the editor even while a text field has focus.
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            // Only Esc aimed at the popover's own window; alerts and the folder picker keep their Esc.
+            // Only Esc aimed at the popover window, or the panel (a new-button editor has no focused field yet); alerts and the folder picker keep their Esc.
             guard event.keyCode == 53, let self, self.popover?.isShown == true,
                   NSApp.modalWindow == nil,
-                  event.window === self.popover?.contentViewController?.view.window else { return event }
+                  event.window === self.popover?.contentViewController?.view.window
+                    || event.window === self.controller?.panel else { return event }
             self.closeEditor()
             return nil
         }
