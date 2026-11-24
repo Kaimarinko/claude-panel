@@ -4,3 +4,101 @@ A floating macOS panel of buttons. Each button opens a new Claude Code session i
 Claude desktop app with a saved prompt filled in, ready to send.
 
 Design: `docs/superpowers/specs/2026-11-24-claude-panel-design.md`
+Plan: `docs/superpowers/plans/2026-11-24-claude-panel.md`
+
+## Build and install
+
+    ./build.sh
+
+This script:
+- runs the tests, retrying the known Command Line Tools `TestingMacros` plugin flake
+- builds a release binary
+- signs it locally (ad hoc)
+- installs it to `~/Applications/Claude Panel.app`
+- relaunches it
+
+You don't need Xcode; Command Line Tools are enough. Two things that implies:
+- **Tests use Swift Testing.** XCTest isn't available without Xcode.
+- **Views can't use SwiftUI's `@State`.** Its macro plugin ships only with Xcode, so views
+  use `@StateObject` holders instead. Don't add `@State`, `@Entry` or other SwiftUI macros.
+
+## Using it
+
+- **Add a button:** click the plus and fill in the name, prompt, icon, ring colour and folder.
+- **Run a button:** click it. A new Claude Code session opens with the prompt filled in,
+  and you press Enter in Claude.
+- **Edit a button:** right-click it for Edit…, Duplicate and Delete….
+- **Reorder:** drag a button. A bar shows where it will land, between two buttons, and
+  dropping on the plus moves it to the end.
+- **Move the panel:** drag any empty space.
+- **Panel menu:** right-click empty space for Reset position, Launch at login and Quit.
+- **Close the editor:** Esc or Cancel.
+
+## Where things live
+
+- Buttons: `~/Library/Application Support/Claude Panel/buttons.json`
+- Previous version: `buttons.previous.json` in the same folder (one change back)
+- Position: `defaults read com.kaimarinko.claudepanel`
+
+## Limits of the Claude app's link
+
+- **The prompt is filled in, not sent.** You press Enter.
+- **Slash commands don't run.** A leading `/` is turned into `／`, so write "Run the X skill"
+  instead. Skills that only start from a typed slash command can't be launched from a
+  button.
+- **Prompts are cut at 14,336 UTF-16 characters.**
+- **You may be asked to trust the folder.** The Claude app can ask this for a
+  link-opened session even in an already-trusted folder.
+
+## Verified behaviour (24/11/2026 build)
+
+- **Screen sharing:** the panel and the editor are hidden from a QuickTime screen
+  recording. Zoom and Meet haven't been tested; they may differ on newer macOS. Alerts
+  and right-click menus are always visible.
+- **Launch at login:** uses SMAppService and is enabled. It's listed in System Settings →
+  Login Items and survived more than ten rebuilds, so the LaunchAgent fallback wasn't
+  needed. A full log-out and log-in hasn't been tested yet.
+- **Prompt cap:** confirmed live. A link with 14,336 "a"s plus `END` arrived without `END`.
+- **Display unplug:** not tested. In code, the panel moves to the top right of the
+  menu-bar screen when its spot is no longer on any display, and that fallback spot isn't
+  saved.
+- **Checked on screen:**
+  - add, validation, create, and run (the folder-trust prompt aside)
+  - colour and folder pickers keep the editor open
+  - a new row grows downward without flicker
+  - drop between buttons and on the plus
+  - delete, duplicate and fade
+  - cut, copy and paste in the editor, and the editor growing for errors
+  - Esc in both editors, and Esc on dialogs over the editor
+  - focus returns to your previous app after Save or Cancel
+
+## Behaviour that differs from, or goes beyond, the spec
+
+- **Failure feedback:** the label under the circle turns red for 3 seconds ("Folder
+  missing", "Can't open" or "Bad link"). The tooltip explains the failure and the ring
+  turns red.
+- **Save checks:** besides an empty name or prompt and an unknown icon, Save is also blocked
+  for a missing folder or an invalid colour. Field errors appear after the first Save
+  attempt; the slash and length notes appear as you type.
+- **Editor behaviour:**
+  - It stays open when you click elsewhere, and closes on Save, Cancel or Esc.
+  - It closes by itself if its button is deleted or the file becomes unreadable.
+  - The panel stays at full strength while it's open.
+- **Reorder:** works by inserting between buttons rather than swapping slots.
+- **Edits made outside the panel:** nothing watches `buttons.json`.
+  - An outside edit is picked up on your next change, which is refused once with "changed
+    outside the panel, so it was reloaded. Try again". Relaunching also picks it up.
+  - After fixing a damaged file, quit and reopen.
+  - If you re-save a button that was also changed outside, your editor's version wins.
+- **Previous copy:** it's one change deep. Every real change replaces it, including a
+  reorder; a change that alters nothing doesn't.
+- **File details:** unknown JSON keys are dropped on save, and a symlinked `buttons.json`
+  is replaced by a regular file.
+- **Growth near the bottom of the screen:** the panel always grows downward with its top
+  edge fixed, so near the bottom it can extend off screen.
+- **Additions:**
+  - a forced dark appearance
+  - a single-instance guard
+  - a hidden Edit menu for cut, copy, paste, undo, redo and select all (there's no Cmd-Q;
+    quit from the panel menu)
+  - Launch at login is unavailable when run unbundled (`swift run`)

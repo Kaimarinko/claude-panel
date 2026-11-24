@@ -1,7 +1,7 @@
 # Claude Panel: design
 
 Date: 24/11/2026
-Status: approved in conversation, awaiting written-spec review
+Status: implemented (build-v1, 24/11/2026). Outcomes are in README "Verified behaviour"; deviations are in README "Behaviour that differs from, or goes beyond, the spec".
 
 ## Purpose
 
@@ -175,10 +175,9 @@ Manual checklist, run on the Mac:
 
 - Prompt length cap: **resolved during planning.** `pN = 14336`, the definition
   nearest the handler in `app.asar`, applied as `.slice(0, pN)` (UTF-16 units).
-  Confirmed live in plan Task 9.
-- Whether `SMAppService` accepts an ad-hoc signed app (fallback defined above).
-- Whether `sharingType = .none` hides the panel from Zoom and Meet on this macOS
-  version (outcome documented either way).
+  **Confirmed live:** a link with 14,336 "a"s plus `END` arrived without `END`.
+- Whether `SMAppService` accepts an ad-hoc signed app: **yes.** It's enabled, survived more than ten rebuilds, and the LaunchAgent fallback was never used. A log-out test is still pending.
+- Whether `sharingType = .none` hides the panel from capture: **hidden from QuickTime screen recording** (the panel and the editor). Zoom and Meet are untested.
 - `swift test` with Command Line Tools only: **resolved during planning.** Swift
   Testing works; XCTest does not (`unable to resolve module dependency: 'XCTest'`).
   Tests use Swift Testing, so no self-check executable is needed.
