@@ -56,4 +56,22 @@ struct PanelButtonTests {
         #expect(b.autoSendEligible)
         #expect(!b.willAutoSend)
     }
+
+    @Test func sanitisedClearsAutoSendForOtherFolderAndKeepsItForDefault() {
+        let other = PanelButton(name: "A", prompt: "a", folder: "/tmp/other", autoSend: true).sanitised()
+        #expect(other.autoSend == false)
+        let def = PanelButton(name: "A", prompt: "a", autoSend: true).sanitised()
+        #expect(def.autoSend == true)
+    }
+
+    @Test func willAutoSendImpliesLinkHasNoFolder() {
+        let d = PanelButton.defaultFolder
+        for folder in [d, d + "/", d + "/./"] {
+            let b = PanelButton(name: "A", prompt: "a b", folder: folder, autoSend: true)
+            #expect(b.willAutoSend)
+            let url = LinkBuilder.url(prompt: b.prompt, folder: LinkBuilder.linkFolder(for: b.folder))
+            #expect(url != nil)
+            #expect(url?.absoluteString.contains("folder=") == false)
+        }
+    }
 }

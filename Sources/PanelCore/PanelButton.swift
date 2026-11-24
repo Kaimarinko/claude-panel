@@ -50,6 +50,13 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
     /// automatic Enter could accept.
     public var autoSendEligible: Bool { LinkBuilder.linkFolder(for: folder) == nil }
     public var willAutoSend: Bool { autoSend && autoSendEligible }
+
+    /// A copy that can never carry autoSend for an ineligible folder.
+    public func sanitised() -> PanelButton {
+        var copy = self
+        if !autoSendEligible { copy.autoSend = false }
+        return copy
+    }
 }
 
 public struct ButtonFile: Codable, Equatable, Sendable {
