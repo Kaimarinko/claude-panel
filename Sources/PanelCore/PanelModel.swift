@@ -1,0 +1,98 @@
+import Combine
+import Foundation
+
+@MainActor
+public final class PanelModel: ObservableObject {
+    public enum State: Equatable {
+        case ready([PanelButton])
+        case error(String)
+    }
+
+    @Published public private(set) var state: State
+    public private(set) var lastSaveError: String?
+    private let store: ButtonStore
+
+    public init(store: ButtonStore) {
+        self.store = store
+        switch store.load() {
+        case .loaded(let buttons): state = .ready(buttons)
+        case .missing: state = .ready([])
+        case .corrupt(let message): state = .error(message)
+        }
+    }
+
+    public var filePath: String { store.fileURL.path }
+
+    public var buttons: [PanelButton] {
+        if case .ready(let buttons) = state { return buttons }
+        return []
+    }
+
+    @discardableResult
+    public func add(_ button: PanelButton) -> Bool {
+        mutate { list in
+            list.append(button)
+            return true
+        }
+    }
+
+    @discardableResult
+    public func update(_ button: PanelButton) -> Bool {
+        mutate { list in
+            guard let index = list.firstIndex(where: { $0.id == button.id }) else { return false }
+            list[index] = button
+            return true
+        }
+    }
+
+    @discardableResult
+    public func duplicate(id: UUID) -> Bool {
+        mutate { list in
+            guard let index = list.firstIndex(where: { $0.id == id }) else { return false }
+            var copy = list[index]
+            copy.id = UUID()
+            list.insert(copy, at: index + 1)
+            return true
+        }
+    }
+
+    @discardableResult
+    public func delete(id: UUID) -> Bool {
+        mutate { list in
+            guard let index = list.firstIndex(where: { $0.id == id }) else { return false }
+            list.remove(at: index)
+            return true
+        }
+    }
+
+    /// Moves the button so it ends up at `toIndex` in the resulting list.
+    @discardableResult
+    public func move(id: UUID, toIndex: Int) -> Bool {
+        mutate { list in
+            guard let from = list.firstIndex(where: { $0.id == id }) else { return false }
+            let item = list.remove(at: from)
+            list.insert(item, at: min(max(toIndex, 0), list.count))
+            return true
+        }
+    }
+
+    private func mutate(_ change: (inout [PanelButton]) -> Bool) -> Bool {
+        guard case .ready(var list) = state else {
+            lastSaveError = "buttons.json couldn't be read, so changes are turned off until it's fixed."
+            return false
+        }
+        guard change(&list) else {
+            lastSaveError = "That button no longer exists."
+            return false
+        }
+        do {
+            try store.save(list)
+            state = .ready(list)
+            lastSaveError = nil
+            return true
+        } catch {
+            lastSaveError = "Couldn't save buttons.json: \(error.localizedDescription)"
+            return false
+        }
+    }
+}
