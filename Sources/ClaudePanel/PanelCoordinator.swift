@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import PanelCore
+import SwiftUI
 
 @MainActor
 final class PanelCoordinator: ObservableObject {
@@ -13,6 +14,7 @@ final class PanelCoordinator: ObservableObject {
     let loginItem: LoginItem?
     weak var controller: PanelController?
     @Published var editorOpen = false
+    private var popover: NSPopover?
 
     init(model: PanelModel, loginItem: LoginItem?) {
         self.model = model
@@ -34,6 +36,33 @@ final class PanelCoordinator: ObservableObject {
                 completion(error == nil ? .opened : .failed(label: "Can't open", detail: "Couldn't open Claude: \(error?.localizedDescription ?? "unknown error")"))
             }
         }
+    }
+
+    /// Opens the add/edit popover anchored to the circle in slot `slotIndex`.
+    func showEditor(existing: PanelButton?, slotIndex: Int) {
+        closeEditor()
+        guard let controller else { return }
+        let editor = ButtonEditorView(existing: existing, onClose: { [weak self] in self?.closeEditor() })
+            .environmentObject(model)
+        let popover = NSPopover()
+        popover.behavior = .applicationDefined
+        popover.animates = true
+        popover.contentViewController = NSHostingController(rootView: editor)
+        NSApp.activate()
+        editorOpen = true
+        // anchorView is flipped (top-left origin), so .maxY puts the popover below the slot.
+        popover.show(relativeTo: controller.anchorRect(forSlot: slotIndex), of: controller.anchorView, preferredEdge: .maxY)
+        // The popover is its own window and doesn't inherit the panel's sharing setting.
+        popover.contentViewController?.view.window?.sharingType = .none
+        popover.contentViewController?.view.window?.makeKey()
+        self.popover = popover
+    }
+
+    func closeEditor() {
+        popover?.close()
+        popover = nil
+        editorOpen = false
+        controller?.refreshHover()
     }
 
     func duplicate(_ button: PanelButton) {

@@ -44,7 +44,16 @@ cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
 codesign --force --sign - "$STAGE"
 
 pkill -x ClaudePanel || true
-while pgrep -x ClaudePanel >/dev/null; do sleep 0.1; done
+tries=0
+while pgrep -x ClaudePanel >/dev/null; do
+    tries=$((tries + 1))
+    if (( tries > 50 )); then
+        pkill -9 -x ClaudePanel || true
+        sleep 0.5
+        break
+    fi
+    sleep 0.1
+done
 mkdir -p "$HOME/Applications"
 rm -rf "$DEST"
 cp -R "$STAGE" "$DEST"
