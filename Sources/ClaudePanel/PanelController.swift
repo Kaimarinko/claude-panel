@@ -79,6 +79,7 @@ final class PanelController {
 
         restorePosition()
         panel.orderFrontRegardless()
+        cpFrameLog("[CPFRAME] launch frame=\(NSStringFromRect(panel.frame))")
     }
 
     static func size(for state: PanelModel.State) -> CGSize {
@@ -122,6 +123,7 @@ final class PanelController {
     private func resizeKeepingTopLeft() {
         let size = Self.size(for: coordinator.model.state)
         let frame = panel.frame
+        cpFrameLog("[CPFRAME] resizeKeepingTopLeft target=\(NSStringFromSize(size)) current=\(NSStringFromRect(frame))")
         guard frame.size != size else { return }
         isPlacingProgrammatically = true
         panel.setFrame(
