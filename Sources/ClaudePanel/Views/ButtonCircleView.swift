@@ -36,6 +36,16 @@ struct ButtonCircleView: View {
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)
             }
+            .overlay(alignment: .bottomTrailing) {
+                if button.willAutoSend {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 7, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 14, height: 14)
+                        .background(Circle().fill(ringColor))
+                        .accessibilityHidden(true)
+                }
+            }
             .frame(width: PanelLayout.circleDiameter, height: PanelLayout.circleDiameter)
             .contentShape(Circle())
             .onTapGesture { press() }
@@ -82,7 +92,7 @@ struct ButtonCircleView: View {
     private var helpText: String {
         if case .failed(_, let detail) = flash { return detail }
         let firstLine = button.prompt.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
-        return "\(button.name)\n\(firstLine)"
+        return "\(button.name)\n\(firstLine)" + (button.willAutoSend ? " (sends automatically)" : "")
     }
 
     private var iconName: String {

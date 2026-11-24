@@ -37,7 +37,7 @@ In v1:
 Out of v1 (deliberately):
 
 - Auto-send. It would need Accessibility permission and simulated keypresses,
-  which are fragile.
+  which are fragile. (Added in v1.1, 24 to 25/11/2026: default folder only.)
 - Prompt placeholders such as `{clipboard}` and `{date}`
 - Actions other than Claude prompts, such as shell scripts
 - A menu bar icon

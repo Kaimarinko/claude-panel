@@ -13,9 +13,13 @@ Plan: `docs/superpowers/plans/2026-11-24-claude-panel.md`
 This script:
 - runs the tests, retrying the known Command Line Tools `TestingMacros` plugin flake
 - builds a release binary
-- signs it locally (ad hoc)
+- signs it with the "Claude Panel Local" certificate (a self-signed code-signing identity in the login keychain), then prints the designated requirement
 - installs it to `~/Applications/Claude Panel.app`
 - relaunches it
+
+Without that certificate, build.sh falls back to ad-hoc signing and prints a warning. Ad-hoc
+signatures change on every build, so Accessibility permission (used by auto-send) is lost
+each time you rebuild.
 
 You don't need Xcode; Command Line Tools are enough. Two things that implies:
 - **Tests use Swift Testing.** XCTest isn't available without Xcode.
@@ -33,6 +37,22 @@ You don't need Xcode; Command Line Tools are enough. Two things that implies:
 - **Move the panel:** drag any empty space.
 - **Panel menu:** right-click empty space for Reset position, Launch at login and Quit.
 - **Close the editor:** Esc or Cancel.
+
+## Auto-send
+
+A button can press Enter for you once Claude opens, so the prompt is sent without a second step.
+Tick "Send automatically" in the button editor. A small paper plane appears on the circle.
+
+- **Default folder only (~/Desktop/Claude).** Other folders make Claude show a trust prompt,
+  and an automatic Enter could accept it. The checkbox is disabled for them.
+- **One-time permission.** Posting a keypress needs Accessibility: System Settings → Privacy &
+  Security → Accessibility → Claude Panel. The first press shows the system prompt and only
+  fills in the prompt; press Enter yourself that time, grant access, then press again.
+- **Timing.** It waits for Claude to be in front, then 1.5 seconds (3 seconds if Claude had to
+  launch) before pressing Enter. If Claude isn't in front by then, or you're holding Cmd, Opt,
+  Ctrl or Shift, it doesn't send, and the label turns red ("Not sent").
+- **It doesn't confirm the send worked.** It posts the key and stops.
+- **Use it for read-only prompts,** not ones that draft or send messages.
 
 ## Where things live
 

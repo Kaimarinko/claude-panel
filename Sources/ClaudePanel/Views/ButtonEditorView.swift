@@ -17,6 +17,7 @@ struct ButtonEditorView: View {
         @Published var icon: String { didSet { saveError = nil } }
         @Published var ringColor: String { didSet { saveError = nil } }
         @Published var folder: String { didSet { saveError = nil } }
+        @Published var autoSend: Bool { didSet { saveError = nil } }
         @Published var attempted = false
         @Published var saveError: String?
 
@@ -26,6 +27,7 @@ struct ButtonEditorView: View {
             icon = start.icon
             ringColor = start.ringColor
             folder = start.folder
+            autoSend = start.autoSend
         }
     }
 
@@ -34,6 +36,8 @@ struct ButtonEditorView: View {
         self.onClose = onClose
         _draft = StateObject(wrappedValue: Draft(existing ?? PanelButton(name: "", prompt: "")))
     }
+
+    private var folderIsDefault: Bool { LinkBuilder.linkFolder(for: draft.folder) == nil }
 
     private var validation: ValidationResult {
         ButtonValidator.validate(
@@ -88,6 +92,18 @@ struct ButtonEditorView: View {
                      : "Claude will ask to trust this folder each time")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle("Send automatically", isOn: $draft.autoSend)
+                    .toggleStyle(.checkbox)
+                    .disabled(!folderIsDefault)
+                Text(folderIsDefault
+                     ? "Presses Enter for you once Claude opens. Needs Accessibility permission."
+                     : "Only for the default folder: other folders show a trust prompt, and an automatic Enter could accept it.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let saveError = draft.saveError {
@@ -145,9 +161,10 @@ struct ButtonEditorView: View {
             button.icon = trimmedIcon
             button.ringColor = draft.ringColor
             button.folder = draft.folder
+            button.autoSend = draft.autoSend && folderIsDefault
             ok = model.update(button)
         } else {
-            ok = model.add(PanelButton(name: trimmedName, prompt: draft.prompt, icon: trimmedIcon, ringColor: draft.ringColor, folder: draft.folder))
+            ok = model.add(PanelButton(name: trimmedName, prompt: draft.prompt, icon: trimmedIcon, ringColor: draft.ringColor, folder: draft.folder, autoSend: draft.autoSend && folderIsDefault))
         }
         if ok {
             onClose()

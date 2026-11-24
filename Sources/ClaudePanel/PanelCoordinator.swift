@@ -17,6 +17,7 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     private var popover: NSPopover?
     private var editorPreviousApp: NSRunningApplication?
     private var escMonitor: Any?
+    private let autoSender = AutoSender()
 
     init(model: PanelModel, loginItem: LoginItem?) {
         self.model = model
@@ -33,9 +34,23 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
             completion(.failed(label: "Bad link", detail: "Couldn't build the claude:// link for this prompt."))
             return
         }
-        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+        let autoSend = button.willAutoSend
+        // Must be read before the link launches Claude, to pick the settle delay.
+        let wasRunning = autoSend ? AutoSender.claudeWasRunning() : true
+        NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { [weak self] _, error in
             Task { @MainActor in
-                completion(error == nil ? .opened : .failed(label: "Can't open", detail: "Couldn't open Claude: \(error?.localizedDescription ?? "unknown error")"))
+                guard error == nil else {
+                    completion(.failed(label: "Can't open", detail: "Couldn't open Claude: \(error?.localizedDescription ?? "unknown error")"))
+                    return
+                }
+                // The press flash ends here; a later send problem arrives as a second, failed outcome.
+                completion(.opened)
+                guard autoSend, let self else { return }
+                self.autoSender.send(wasRunning: wasRunning) { result in
+                    if case .failed(let label, let detail) = result {
+                        completion(.failed(label: label, detail: detail))
+                    }
+                }
             }
         }
     }
