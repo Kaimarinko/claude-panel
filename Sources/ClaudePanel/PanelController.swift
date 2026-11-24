@@ -57,9 +57,10 @@ final class PanelController {
             self?.isHovering = hovering
             self?.updateAlpha()
         }
-        // @Published fires on willSet, so hop a turn before reading the new value.
+        // @Published delivers the new value during willSet, before SwiftUI re-renders. Resize the window
+        // synchronously from that value so the new grid is never drawn into the old-sized window.
         coordinator.model.$state
-            .sink { [weak self] _ in Task { @MainActor in self?.resizeKeepingTopLeft() } }
+            .sink { [weak self] newState in MainActor.assumeIsolated { self?.resizeKeepingTopLeft(for: newState) } }
             .store(in: &cancellables)
         coordinator.$editorOpen
             .sink { [weak self] _ in Task { @MainActor in self?.updateAlpha() } }
@@ -119,8 +120,8 @@ final class PanelController {
         return NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
     }
 
-    private func resizeKeepingTopLeft() {
-        let size = Self.size(for: coordinator.model.state)
+    private func resizeKeepingTopLeft(for state: PanelModel.State) {
+        let size = Self.size(for: state)
         let frame = panel.frame
         guard frame.size != size else { return }
         isPlacingProgrammatically = true
@@ -130,8 +131,10 @@ final class PanelController {
             animate: false
         )
         isPlacingProgrammatically = false
-        DispatchQueue.main.async { [weak self] in self?.panel.invalidateShadow() }
-        refreshHover()
+        DispatchQueue.main.async { [weak self] in
+            self?.panel.invalidateShadow()
+            self?.refreshHover()
+        }
     }
 
     private func restorePosition() {

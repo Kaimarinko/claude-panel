@@ -19,5 +19,6 @@ struct PanelRootView: View {
             .padding(PanelLayout.padding)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
     }
 }
