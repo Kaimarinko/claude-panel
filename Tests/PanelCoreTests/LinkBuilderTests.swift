@@ -19,6 +19,31 @@ struct LinkBuilderTests {
         #expect(url.absoluteString == "claude://code/new?q=a%2Bb%20c%26d&folder=%2Fx%20y")
     }
 
+    @Test func nilFolderLeavesOutTheFolderParameter() throws {
+        let url = try #require(LinkBuilder.url(prompt: "hello world", folder: nil))
+        #expect(url.absoluteString == "claude://code/new?q=hello%20world")
+        #expect(!url.absoluteString.contains("&folder"))
+        let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+        #expect(items == [URLQueryItem(name: "q", value: "hello world")])
+    }
+
+    @Test func linkFolderIsNilForTheDefaultInAnySpelling() {
+        let d = "/Users/k/Desktop/Claude"
+        #expect(LinkBuilder.linkFolder(for: d, defaultFolder: d) == nil)
+        #expect(LinkBuilder.linkFolder(for: d + "/", defaultFolder: d) == nil)
+        #expect(LinkBuilder.linkFolder(for: "/Users/k/Desktop/./Claude", defaultFolder: d) == nil)
+        #expect(LinkBuilder.linkFolder(for: "/Users/k//Desktop/Claude", defaultFolder: d) == nil)
+        #expect(LinkBuilder.linkFolder(for: d, defaultFolder: d + "/") == nil)
+        #expect(LinkBuilder.linkFolder(for: PanelButton.defaultFolder) == nil)
+    }
+
+    @Test func linkFolderKeepsAnyOtherFolder() {
+        let d = "/Users/k/Desktop/Claude"
+        #expect(LinkBuilder.linkFolder(for: "/Users/k/Desktop", defaultFolder: d) == "/Users/k/Desktop")
+        #expect(LinkBuilder.linkFolder(for: d + "/Key Accounts", defaultFolder: d) == d + "/Key Accounts")
+        #expect(LinkBuilder.linkFolder(for: d + "x", defaultFolder: d) == d + "x")
+    }
+
     @Test func detectsLeadingSlash() {
         #expect(LinkBuilder.startsWithSlash("/context"))
         #expect(LinkBuilder.startsWithSlash("  \n/context"))

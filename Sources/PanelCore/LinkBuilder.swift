@@ -15,9 +15,24 @@ public enum LinkBuilder {
         value.addingPercentEncoding(withAllowedCharacters: unreserved)
     }
 
-    public static func url(prompt: String, folder: String) -> URL? {
-        guard let q = encode(prompt), let f = encode(folder) else { return nil }
+    /// `folder == nil` leaves the folder parameter out: the Claude app tags any link that names a
+    /// folder as external and asks to trust it every time, but a folder-less link opens silently
+    /// in the app's current folder.
+    public static func url(prompt: String, folder: String?) -> URL? {
+        guard let q = encode(prompt) else { return nil }
+        guard let folder else { return URL(string: "claude://code/new?q=\(q)") }
+        guard let f = encode(folder) else { return nil }
         return URL(string: "claude://code/new?q=\(q)&folder=\(f)")
+    }
+
+    /// The folder to put in the link: nil when `folder` is the default folder (same path after
+    /// normalisation), so the link can omit it. Any other folder is returned unchanged.
+    public static func linkFolder(for folder: String, defaultFolder: String = PanelButton.defaultFolder) -> String? {
+        normalised(folder) == normalised(defaultFolder) ? nil : folder
+    }
+
+    private static func normalised(_ path: String) -> String {
+        (path as NSString).standardizingPath
     }
 
     public static func startsWithSlash(_ prompt: String) -> Bool {

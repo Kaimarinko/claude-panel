@@ -29,7 +29,7 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
             completion(.failed(label: "Folder missing", detail: "Folder not found: \(button.folder)"))
             return
         }
-        guard let url = LinkBuilder.url(prompt: button.prompt, folder: button.folder) else {
+        guard let url = LinkBuilder.url(prompt: button.prompt, folder: LinkBuilder.linkFolder(for: button.folder)) else {
             completion(.failed(label: "Bad link", detail: "Couldn't build the claude:// link for this prompt."))
             return
         }

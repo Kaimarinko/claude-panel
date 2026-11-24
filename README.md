@@ -47,8 +47,10 @@ You don't need Xcode; Command Line Tools are enough. Two things that implies:
   instead. Skills that only start from a typed slash command can't be launched from a
   button.
 - **Prompts are cut at 14,336 UTF-16 characters.**
-- **You may be asked to trust the folder.** The Claude app can ask this for a
-  link-opened session even in an already-trusted folder.
+- **A link that names a folder makes the Claude app ask you to trust it every time,**
+  whatever you chose before. So buttons using the default folder (~/Desktop/Claude) leave
+  the folder out and open with no prompt, in the app's current folder (which was
+  Desktop/Claude when tested). Buttons set to any other folder still get the prompt.
 
 ## Verified behaviour (24/11/2026 build)
 
@@ -63,7 +65,7 @@ You don't need Xcode; Command Line Tools are enough. Two things that implies:
   menu-bar screen when its spot is no longer on any display, and that fallback spot isn't
   saved.
 - **Checked on screen:**
-  - add, validation, create, and run (the folder-trust prompt aside)
+  - add, validation, create, and run
   - colour and folder pickers keep the editor open
   - a new row grows downward without flicker
   - drop between buttons and on the plus

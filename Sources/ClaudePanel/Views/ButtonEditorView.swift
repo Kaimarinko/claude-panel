@@ -83,6 +83,11 @@ struct ButtonEditorView: View {
                     Spacer()
                     Button("Choose…") { chooseFolder() }
                 }
+                Text(LinkBuilder.linkFolder(for: draft.folder) == nil
+                     ? "Opens with no trust prompt"
+                     : "Claude will ask to trust this folder each time")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             if let saveError = draft.saveError {
