@@ -173,9 +173,12 @@ Manual checklist, run on the Mac:
 
 ## Open items to resolve during the build
 
-- The app's prompt length cap (`pN` in the URL handler) needs its numeric
-  value found, to set the over-cap warning threshold.
+- Prompt length cap: **resolved during planning.** `pN = 14336`, the definition
+  nearest the handler in `app.asar`, applied as `.slice(0, pN)` (UTF-16 units).
+  Confirmed live in plan Task 9.
 - Whether `SMAppService` accepts an ad-hoc signed app (fallback defined above).
 - Whether `sharingType = .none` hides the panel from Zoom and Meet on this macOS
   version (outcome documented either way).
-- Whether `swift test` works with Command Line Tools only (fallback defined above).
+- `swift test` with Command Line Tools only: **resolved during planning.** Swift
+  Testing works; XCTest does not (`unable to resolve module dependency: 'XCTest'`).
+  Tests use Swift Testing, so no self-check executable is needed.
