@@ -57,9 +57,10 @@ final class PanelController {
             self?.isHovering = hovering
             self?.updateAlpha()
         }
-        // @Published delivers the new value during willSet, before SwiftUI re-renders. Resize the window
-        // synchronously from that value so the new grid is never drawn into the old-sized window.
-        coordinator.model.$state
+        // stateDidChange fires after the new value is stored (unlike $state's willSet), so the synchronous
+        // resize below can't make SwiftUI render the old state and drop the invalidation.
+        // Resizing synchronously means the new grid is never drawn into the old-sized window.
+        coordinator.model.stateDidChange
             .sink { [weak self] newState in MainActor.assumeIsolated { self?.resizeKeepingTopLeft(for: newState) } }
             .store(in: &cancellables)
         coordinator.$editorOpen

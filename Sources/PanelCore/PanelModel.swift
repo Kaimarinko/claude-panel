@@ -8,7 +8,12 @@ public final class PanelModel: ObservableObject {
         case error(String)
     }
 
-    @Published public private(set) var state: State
+    @Published public private(set) var state: State {
+        didSet { if oldValue != state { stateDidChange.send(state) } }
+    }
+    /// Fires after the new value is stored (unlike `$state`, which fires in willSet).
+    /// Use it when a subscriber must act synchronously while `state` is already current.
+    public let stateDidChange = PassthroughSubject<State, Never>()
     public private(set) var lastSaveError: String?
     private let store: ButtonStore
     /// Raw bytes on disk when we last loaded or saved (nil = no file).

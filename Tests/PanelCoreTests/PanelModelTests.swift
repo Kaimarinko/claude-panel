@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import Testing
 @testable import PanelCore
@@ -18,6 +19,25 @@ final class PanelModelTests {
             #expect(model.add(PanelButton(name: name, prompt: "prompt " + name, folder: "/x")))
         }
         return model
+    }
+
+    @Test func stateDidChangeFiresAfterStoreOncePerRealChange() {
+        let model = seeded(["A", "B"])
+        var emissions: [PanelModel.State] = []
+        var consistent = true
+        let cancellable = model.stateDidChange.sink { emitted in
+            emissions.append(emitted)
+            if model.state != emitted { consistent = false }
+        }
+        #expect(model.add(PanelButton(name: "C", prompt: "p", folder: "/x")))
+        #expect(emissions.count == 1)
+        #expect(consistent)
+        #expect(emissions.first == .ready(model.buttons))
+        #expect(model.buttons.map(\.name) == ["A", "B", "C"])
+        // A no-op move (already at that index) changes nothing, so it must not emit.
+        #expect(model.move(id: model.buttons[0].id, toIndex: 0))
+        #expect(emissions.count == 1)
+        cancellable.cancel()
     }
 
     @Test func missingFileStartsEmptyWithoutWriting() {
