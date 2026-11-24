@@ -20,7 +20,7 @@ final class FloatingPanel: NSPanel {
         hidesOnDeactivate = false
         becomesKeyOnlyIfNeeded = true
         appearance = NSAppearance(named: .darkAqua)
-        // Best effort: newer macOS may ignore this for ScreenCaptureKit (Zoom/Meet). Verified in Task 9.
+        // Best effort: newer macOS may ignore this for ScreenCaptureKit (Zoom/Meet). Best effort; see README 'Verified behaviour'.
         sharingType = .none
     }
 

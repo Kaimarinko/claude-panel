@@ -12,7 +12,7 @@ final class LoginItem {
 
     private(set) var lastError: String?
 
-    /// Which route is active, for the README record in Task 9.
+    /// Which login route is active: "SMAppService", "LaunchAgent", or "off".
     var activeRoute: String {
         if SMAppService.mainApp.status == .enabled { return "SMAppService" }
         if FileManager.default.fileExists(atPath: agentURL.path) { return "LaunchAgent" }
