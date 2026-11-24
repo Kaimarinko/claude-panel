@@ -19,6 +19,16 @@ final class ButtonStoreTests {
         #expect(store.load() == .missing)
     }
 
+    @Test func existingFileWithoutAutoSendKeyStillLoads() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let json = ##"{"version":1,"buttons":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Old","prompt":"p","icon":"play.fill","ringColor":"#8E8E93","folder":"/tmp"}]}"##
+        try json.write(to: dir.appendingPathComponent("buttons.json"), atomically: true, encoding: .utf8)
+        guard case .loaded(let buttons) = store.load() else { Issue.record("did not load"); return }
+        #expect(buttons.count == 1)
+        #expect(buttons[0].name == "Old")
+        #expect(buttons[0].autoSend == false)
+    }
+
     @Test func saveThenLoadIsLossless() throws {
         let buttons = [
             PanelButton(name: "Inbox", prompt: "Run the daily-inbox-triage skill\nthen stop", icon: "tray.full", ringColor: "#34C759", folder: "/tmp/a b"),

@@ -11,6 +11,7 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
     public var icon: String
     public var ringColor: String
     public var folder: String
+    public var autoSend: Bool
 
     public init(
         id: UUID = UUID(),
@@ -18,7 +19,8 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
         prompt: String,
         icon: String = PanelButton.defaultIcon,
         ringColor: String = PanelButton.defaultRingColor,
-        folder: String = PanelButton.defaultFolder
+        folder: String = PanelButton.defaultFolder,
+        autoSend: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -26,7 +28,28 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
         self.icon = icon
         self.ringColor = ringColor
         self.folder = folder
+        self.autoSend = autoSend
     }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, prompt, icon, ringColor, folder, autoSend
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        prompt = try c.decode(String.self, forKey: .prompt)
+        icon = try c.decode(String.self, forKey: .icon)
+        ringColor = try c.decode(String.self, forKey: .ringColor)
+        folder = try c.decode(String.self, forKey: .folder)
+        autoSend = try c.decodeIfPresent(Bool.self, forKey: .autoSend) ?? false
+    }
+
+    /// Auto-send only works for the default folder: other folders show a trust prompt that an
+    /// automatic Enter could accept.
+    public var autoSendEligible: Bool { LinkBuilder.linkFolder(for: folder) == nil }
+    public var willAutoSend: Bool { autoSend && autoSendEligible }
 }
 
 public struct ButtonFile: Codable, Equatable, Sendable {
