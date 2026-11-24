@@ -79,6 +79,15 @@ Tick "Send automatically" in the button editor. A small paper plane appears on t
 
 ## Verified behaviour (24/11/2026 build)
 
+- **Auto-send (25/11/2026):** checked on screen. It covers the Accessibility grant, sending on
+  its own, a held Shift blocking the send, the checkbox disabling for other folders, and the badge.
+  It also covers the races:
+  - a second press for another folder while Claude is starting gets no Enter on its trust
+    prompt, tried at about 0.5 and 2 seconds
+  - a Delete… dialog opened during the wait is left unanswered
+
+  The Accessibility grant survives rebuilds now that builds are signed with "Claude Panel Local".
+  A cold-start send (Claude quit beforehand) on its own hasn't been tested.
 - **Screen sharing:** the panel and the editor are hidden from a QuickTime screen
   recording. Zoom and Meet haven't been tested; they may differ on newer macOS. Alerts
   and right-click menus are always visible.
