@@ -176,7 +176,7 @@ Manual checklist, run on the Mac:
 - Prompt length cap: **resolved during planning.** `pN = 14336`, the definition
   nearest the handler in `app.asar`, applied as `.slice(0, pN)` (UTF-16 units).
   **Confirmed live:** a link with 14,336 "a"s plus `END` arrived without `END`.
-- Whether `SMAppService` accepts an ad-hoc signed app: **yes.** It's enabled, survived more than ten rebuilds, and the LaunchAgent fallback was never used. A log-out test is still pending.
+- Whether `SMAppService` accepts an ad-hoc signed app: **yes.** It's enabled, survived more than ten rebuilds, and the LaunchAgent fallback was never used. It also starts by itself after a restart.
 - Whether `sharingType = .none` hides the panel from capture: **hidden from QuickTime screen recording** (the panel and the editor). Zoom and Meet are untested.
 - `swift test` with Command Line Tools only: **resolved during planning.** Swift
   Testing works; XCTest does not (`unable to resolve module dependency: 'XCTest'`).

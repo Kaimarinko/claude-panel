@@ -57,7 +57,7 @@ You don't need Xcode; Command Line Tools are enough. Two things that implies:
   and right-click menus are always visible.
 - **Launch at login:** uses SMAppService and is enabled. It's listed in System Settings →
   Login Items and survived more than ten rebuilds, so the LaunchAgent fallback wasn't
-  needed. A full log-out and log-in hasn't been tested yet.
+  needed. It also started by itself after a full restart (24/11/2026).
 - **Prompt cap:** confirmed live. A link with 14,336 "a"s plus `END` arrived without `END`.
 - **Display unplug:** not tested. In code, the panel moves to the top right of the
   menu-bar screen when its spot is no longer on any display, and that fallback spot isn't
