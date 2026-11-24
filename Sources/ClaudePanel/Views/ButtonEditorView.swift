@@ -39,6 +39,10 @@ struct ButtonEditorView: View {
 
     private var folderIsDefault: Bool { LinkBuilder.linkFolder(for: draft.folder) == nil }
 
+    private var autoSendBinding: Binding<Bool> {
+        Binding(get: { draft.autoSend && folderIsDefault }, set: { draft.autoSend = $0 })
+    }
+
     private var validation: ValidationResult {
         ButtonValidator.validate(
             name: draft.name, prompt: draft.prompt, icon: draft.icon, ringColor: draft.ringColor, folder: draft.folder,
@@ -95,7 +99,7 @@ struct ButtonEditorView: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("Send automatically", isOn: $draft.autoSend)
+                Toggle("Send automatically", isOn: autoSendBinding)
                     .toggleStyle(.checkbox)
                     .disabled(!folderIsDefault)
                 Text(folderIsDefault
@@ -161,10 +165,10 @@ struct ButtonEditorView: View {
             button.icon = trimmedIcon
             button.ringColor = draft.ringColor
             button.folder = draft.folder
-            button.autoSend = draft.autoSend && folderIsDefault
-            ok = model.update(button)
+            button.autoSend = draft.autoSend
+            ok = model.update(button.sanitised())
         } else {
-            ok = model.add(PanelButton(name: trimmedName, prompt: draft.prompt, icon: trimmedIcon, ringColor: draft.ringColor, folder: draft.folder, autoSend: draft.autoSend && folderIsDefault))
+            ok = model.add(PanelButton(name: trimmedName, prompt: draft.prompt, icon: trimmedIcon, ringColor: draft.ringColor, folder: draft.folder, autoSend: draft.autoSend).sanitised())
         }
         if ok {
             onClose()

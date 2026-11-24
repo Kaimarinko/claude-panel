@@ -17,15 +17,20 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     private var popover: NSPopover?
     private var editorPreviousApp: NSRunningApplication?
     private var escMonitor: Any?
-    private let autoSender = AutoSender()
+    private var autoSender: AutoSender!
 
     init(model: PanelModel, loginItem: LoginItem?) {
         self.model = model
         self.loginItem = loginItem
         super.init()
+        autoSender = AutoSender(isBlocked: { [weak self] in
+            (self?.editorOpen ?? false) || NSApp.modalWindow != nil || NSApp.isActive || NSApp.keyWindow != nil
+        })
     }
 
     func run(_ button: PanelButton, completion: @escaping @MainActor (RunOutcome) -> Void) {
+        // Any press drops a pending send first, so it can't land on this press's trust prompt.
+        autoSender.cancel()
         guard isExistingDirectory(button.folder) else {
             completion(.failed(label: "Folder missing", detail: "Folder not found: \(button.folder)"))
             return

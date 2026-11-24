@@ -42,7 +42,7 @@ struct ButtonCircleView: View {
                         .font(.system(size: 7, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 14, height: 14)
-                        .background(Circle().fill(ringColor))
+                        .background(Circle().fill(Color.black.opacity(0.85)))
                         .accessibilityHidden(true)
                 }
             }
@@ -52,6 +52,7 @@ struct ButtonCircleView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(button.name)
+            .accessibilityHint(button.willAutoSend ? "Sends automatically" : "")
             .accessibilityAction { press() }
 
             Text(labelText)
@@ -92,7 +93,7 @@ struct ButtonCircleView: View {
     private var helpText: String {
         if case .failed(_, let detail) = flash { return detail }
         let firstLine = button.prompt.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
-        return "\(button.name)\n\(firstLine)" + (button.willAutoSend ? " (sends automatically)" : "")
+        return "\(button.name)\n\(firstLine)" + (button.willAutoSend ? "\nSends automatically" : "")
     }
 
     private var iconName: String {

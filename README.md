@@ -51,6 +51,11 @@ Tick "Send automatically" in the button editor. A small paper plane appears on t
 - **Timing.** It waits for Claude to be in front, then 1.5 seconds (3 seconds if Claude had to
   launch) before pressing Enter. If Claude isn't in front by then, or you're holding Cmd, Opt,
   Ctrl or Shift, it doesn't send, and the label turns red ("Not sent").
+- **A fixed delay can't guarantee the new session has focus.** On a slow start the Enter can
+  arrive early; if so, press it yourself.
+- **If it says "Allow access" although Claude Panel is switched on** in the Accessibility list,
+  remove it from the list with the minus button and press again. That can happen after an old
+  ad-hoc-signed build. The system prompt shows at most once per launch.
 - **It doesn't confirm the send worked.** It posts the key and stops.
 - **Use it for read-only prompts,** not ones that draft or send messages.
 

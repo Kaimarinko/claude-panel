@@ -42,11 +42,21 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/Contents/MacOS"
 cp "$BIN" "$STAGE/Contents/MacOS/ClaudePanel"
 cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
-SIGN_ID="$(security find-identity -p codesigning | awk '/"Claude Panel Local"/ {print $2; exit}')"
+IDS=("${(@f)$( { security find-identity -p codesigning 2>/dev/null || true; } | awk '/"Claude Panel Local"/ {print $2}')}")
+IDS=(${IDS:#})
+SIGN_ID="${IDS[1]:-}"
+(( ${#IDS} > 1 )) && echo "WARNING: ${#IDS} \"Claude Panel Local\" identities found; using the first ($SIGN_ID)." >&2
+SIGNED=0
 if [[ -n "$SIGN_ID" ]]; then
-    codesign --force --sign "$SIGN_ID" "$STAGE"
+    if codesign --force --sign "$SIGN_ID" "$STAGE"; then
+        SIGNED=1
+    else
+        echo "WARNING: signing with \"Claude Panel Local\" failed (expired certificate?); falling back to ad hoc." >&2
+    fi
 else
     echo "WARNING: no \"Claude Panel Local\" signing identity found; signing ad hoc." >&2
+fi
+if (( ! SIGNED )); then
     echo "WARNING: Accessibility permission (auto-send) will NOT survive rebuilds." >&2
     codesign --force --sign - "$STAGE"
 fi
