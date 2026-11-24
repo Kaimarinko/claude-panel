@@ -16,6 +16,7 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     @Published var editorOpen = false
     private var popover: NSPopover?
     private var editorPreviousApp: NSRunningApplication?
+    private var escMonitor: Any?
 
     init(model: PanelModel, loginItem: LoginItem?) {
         self.model = model
@@ -46,6 +47,7 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
         var previous = editorPreviousApp
         if let old = popover {
             old.delegate = nil
+            removeEscMonitor()
             old.close()
             popover = nil
         } else {
@@ -64,12 +66,23 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
         NSApp.activate()
         NSColorPanel.shared.sharingType = .none
         editorOpen = true
+        self.popover = popover
         // anchorView is flipped (top-left origin), so .maxY puts the popover below the slot.
         popover.show(relativeTo: controller.anchorRect(forSlot: slotIndex), of: controller.anchorView, preferredEdge: .maxY)
         // The popover is its own window and doesn't inherit the panel's sharing setting.
         popover.contentViewController?.view.window?.sharingType = .none
         popover.contentViewController?.view.window?.makeKey()
-        self.popover = popover
+        // Esc closes the editor even while a text field has focus.
+        escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53, let self, self.popover?.isShown == true else { return event }
+            self.closeEditor()
+            return nil
+        }
+    }
+
+    private func removeEscMonitor() {
+        if let escMonitor { NSEvent.removeMonitor(escMonitor) }
+        escMonitor = nil
     }
 
     /// Cleanup runs in `popoverDidClose`, exactly once, whoever closed the popover.
@@ -80,6 +93,7 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     func popoverDidClose(_ notification: Notification) {
         guard let closed = notification.object as? NSPopover, closed === popover else { return }
         popover = nil
+        removeEscMonitor()
         editorOpen = false
         if NSColorPanel.shared.isVisible { NSColorPanel.shared.close() }
         let previous = editorPreviousApp

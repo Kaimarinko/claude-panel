@@ -13,6 +13,7 @@ struct ButtonGridView: View {
     // @StateObject rather than @State: the @State macro's plugin ships only with Xcode.
     @StateObject private var drop = DropState()
 
+    private static let gapHitInset: CGFloat = PanelLayout.columnSpacing
     private static let payloadPrefix = "claude-panel-button:"
 
     private let columns = Array(
@@ -45,6 +46,10 @@ struct ButtonGridView: View {
                         .allowsHitTesting(false)
                 }
             }
+            // Extend the drop area left across the whole column gap (the bar is drawn in it) without moving layout:
+            // +gap leading padding grows the hit area, the matching negative padding restores the layout width.
+            .padding(.leading, Self.gapHitInset)
+            .contentShape(Rectangle())
             .dropDestination(for: String.self) { items, _ in
                 drop.target = nil
                 return handleDrop(items, insertBefore: slot)
@@ -55,6 +60,7 @@ struct ButtonGridView: View {
                     drop.target = nil
                 }
             }
+            .padding(.leading, -Self.gapHitInset)
     }
 
     private func handleDrop(_ items: [String], insertBefore slot: Int) -> Bool {

@@ -37,13 +37,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         main.addItem(appItem)
         let editItem = NSMenuItem()
         let edit = NSMenu(title: "Edit")
-        func add(_ title: String, _ action: String, _ key: String, shift: Bool = false) {
-            let item = NSMenuItem(title: title, action: Selector((action)), keyEquivalent: key)
-            if shift { item.keyEquivalentModifierMask = [.command, .shift] }
-            edit.addItem(item)
+        func add(_ title: String, _ action: String, _ key: String) {
+            edit.addItem(NSMenuItem(title: title, action: Selector((action)), keyEquivalent: key))
         }
         add("Undo", "undo:", "z")
-        add("Redo", "redo:", "z", shift: true)
+        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "Z")
+        redo.keyEquivalentModifierMask = [.command]
+        edit.addItem(redo)
         edit.addItem(.separator())
         add("Cut", "cut:", "x")
         add("Copy", "copy:", "c")

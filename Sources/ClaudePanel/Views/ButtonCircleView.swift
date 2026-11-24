@@ -50,6 +50,7 @@ struct ButtonCircleView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(width: PanelLayout.slotWidth, height: PanelLayout.labelHeight)
+                .accessibilityHidden(true)
         }
         .help(helpText)
         .contextMenu {
