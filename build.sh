@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Test, build a release binary, wrap it in an ad-hoc-signed .app, install to ~/Applications, launch.
+# Test, build a release binary, wrap it in a signed .app, install to ~/Applications, launch.
+# Signs with the "Claude Panel Local" identity if present (keeps Accessibility permission across rebuilds), else ad hoc.
 set -euo pipefail
 
 [[ -n ${HOME:-} && -d $HOME ]] || { echo "HOME not set" >&2; exit 1; }
@@ -41,7 +42,15 @@ rm -rf "$STAGE"
 mkdir -p "$STAGE/Contents/MacOS"
 cp "$BIN" "$STAGE/Contents/MacOS/ClaudePanel"
 cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
-codesign --force --sign - "$STAGE"
+SIGN_ID="$(security find-identity -p codesigning | awk '/"Claude Panel Local"/ {print $2; exit}')"
+if [[ -n "$SIGN_ID" ]]; then
+    codesign --force --sign "$SIGN_ID" "$STAGE"
+else
+    echo "WARNING: no \"Claude Panel Local\" signing identity found; signing ad hoc." >&2
+    echo "WARNING: Accessibility permission (auto-send) will NOT survive rebuilds." >&2
+    codesign --force --sign - "$STAGE"
+fi
+codesign -dr - "$STAGE"
 
 pkill -x ClaudePanel || true
 tries=0
