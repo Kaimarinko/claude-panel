@@ -26,7 +26,10 @@ final class LoginItem {
         if on {
             do {
                 try SMAppService.mainApp.register()
-                if SMAppService.mainApp.status == .enabled { return }
+                if SMAppService.mainApp.status == .enabled {
+                    removeStaleAgent()
+                    return
+                }
             } catch {
                 lastError = "SMAppService: \(error.localizedDescription)"
             }
@@ -34,7 +37,8 @@ final class LoginItem {
             try? SMAppService.mainApp.unregister()
             writeLaunchAgent()
         } else {
-            try? SMAppService.mainApp.unregister()
+            do { try SMAppService.mainApp.unregister() }
+            catch { lastError = "SMAppService: \(error.localizedDescription)" }
             if FileManager.default.fileExists(atPath: agentURL.path) {
                 do { try FileManager.default.removeItem(at: agentURL) }
                 catch { lastError = "Couldn't remove \(agentURL.path): \(error.localizedDescription)" }
@@ -47,7 +51,17 @@ final class LoginItem {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: Self.defaultAppliedKey) else { return }
         setEnabled(true)
-        defaults.set(true, forKey: Self.defaultAppliedKey)
+        if isEnabled {
+            defaults.set(true, forKey: Self.defaultAppliedKey)
+        } else {
+            NSLog("ClaudePanel: couldn't enable launch at login, will retry next launch: %@", lastError ?? "unknown error")
+        }
+    }
+
+    private func removeStaleAgent() {
+        guard FileManager.default.fileExists(atPath: agentURL.path) else { return }
+        do { try FileManager.default.removeItem(at: agentURL) }
+        catch { lastError = "Couldn't remove stale \(agentURL.path): \(error.localizedDescription)" }
     }
 
     private func writeLaunchAgent() {

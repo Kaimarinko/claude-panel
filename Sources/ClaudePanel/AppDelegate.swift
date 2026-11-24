@@ -14,8 +14,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let model = PanelModel(store: ButtonStore.defaultStore())
-        let loginItem = LoginItem()
-        loginItem.applyFirstLaunchDefault()
+        // Only a bundled app may touch login items; `swift run` must never register a debug binary.
+        var loginItem: LoginItem?
+        if Bundle.main.bundleURL.pathExtension == "app" {
+            let item = LoginItem()
+            item.applyFirstLaunchDefault()
+            loginItem = item
+        }
         let coordinator = PanelCoordinator(model: model, loginItem: loginItem)
         let controller = PanelController(coordinator: coordinator)
         coordinator.controller = controller

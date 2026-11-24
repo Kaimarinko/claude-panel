@@ -17,6 +17,7 @@ final class PanelController {
     private var cancellables = Set<AnyCancellable>()
     private var observers: [NSObjectProtocol] = []
     private var isHovering = false
+    private var isPlacingProgrammatically = false
 
     init(coordinator: PanelCoordinator) {
         self.coordinator = coordinator
@@ -66,7 +67,11 @@ final class PanelController {
 
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: NSWindow.didMoveNotification, object: panel, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.saveTopLeft() }
+            // Synchronous (queue: .main) so the programmatic-placement flag is still set when it fires.
+            MainActor.assumeIsolated { self?.saveTopLeft() }
+        })
+        observers.append(center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in self?.refreshHover() }
         })
         observers.append(center.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.ensureOnScreen() }
@@ -83,51 +88,72 @@ final class PanelController {
         }
     }
 
+    /// User-initiated reset (menu): place at the default spot and remember it.
     func moveToDefault() {
-        guard let screen = NSScreen.main ?? NSScreen.screens.first else { return }
+        placeAtDefault()
+        saveTopLeft()
+        refreshHover()
+    }
+
+    /// Positions without saving (first launch, off-screen fallback).
+    private func placeAtDefault() {
+        guard let screen = NSScreen.screens.first else { return }
         let visible = screen.visibleFrame
+        isPlacingProgrammatically = true
         panel.setFrameTopLeftPoint(NSPoint(
             x: visible.maxX - panel.frame.width - Self.screenInset,
             y: visible.maxY - Self.screenInset
         ))
-        saveTopLeft()
+        isPlacingProgrammatically = false
     }
 
-    /// Slot circle in anchorView coordinates (bottom-left origin), for anchoring popovers.
+    /// Recompute hover from the real mouse position (tracking areas miss moves during menus, alerts, resizes).
+    func refreshHover() {
+        isHovering = panel.frame.contains(NSEvent.mouseLocation)
+        updateAlpha()
+    }
+
+    /// Slot circle in anchorView coordinates (anchorView is flipped: top-left origin).
     func anchorRect(forSlot index: Int) -> NSRect {
         let rect = PanelLayout.slotCircleRect(index: index)
-        return NSRect(x: rect.minX, y: anchorView.bounds.height - rect.maxY, width: rect.width, height: rect.height)
+        return NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
     }
 
     private func resizeKeepingTopLeft() {
         let size = Self.size(for: coordinator.model.state)
         let frame = panel.frame
         guard frame.size != size else { return }
+        isPlacingProgrammatically = true
         panel.setFrame(
             NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
             display: true,
             animate: true
         )
-        panel.invalidateShadow()
+        isPlacingProgrammatically = false
+        DispatchQueue.main.async { [weak self] in self?.panel.invalidateShadow() }
+        refreshHover()
     }
 
     private func restorePosition() {
         let defaults = UserDefaults.standard
         if defaults.object(forKey: Self.leftKey) != nil, defaults.object(forKey: Self.topKey) != nil {
+            isPlacingProgrammatically = true
             panel.setFrameTopLeftPoint(NSPoint(x: defaults.double(forKey: Self.leftKey), y: defaults.double(forKey: Self.topKey)))
+            isPlacingProgrammatically = false
             ensureOnScreen()
         } else {
-            moveToDefault()
+            placeAtDefault()
         }
     }
 
     private func ensureOnScreen() {
         if !PanelLayout.isUsable(frame: panel.frame, screens: NSScreen.screens.map(\.visibleFrame)) {
-            moveToDefault()
+            placeAtDefault()
         }
     }
 
     private func saveTopLeft() {
+        guard !isPlacingProgrammatically else { return }
         let defaults = UserDefaults.standard
         defaults.set(Double(panel.frame.minX), forKey: Self.leftKey)
         defaults.set(Double(panel.frame.maxY), forKey: Self.topKey)

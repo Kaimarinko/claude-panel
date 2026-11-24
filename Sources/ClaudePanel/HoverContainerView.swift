@@ -4,6 +4,8 @@ import AppKit
 final class HoverContainerView: NSView {
     var onHoverChange: ((Bool) -> Void)?
 
+    override var isFlipped: Bool { true }
+
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)

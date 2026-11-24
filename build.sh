@@ -2,6 +2,8 @@
 # Test, build a release binary, wrap it in an ad-hoc-signed .app, install to ~/Applications, launch.
 set -euo pipefail
 
+[[ -n ${HOME:-} && -d $HOME ]] || { echo "HOME not set" >&2; exit 1; }
+
 ROOT="${0:A:h}"
 APP_NAME="Claude Panel"
 DEST="$HOME/Applications/$APP_NAME.app"
@@ -42,6 +44,7 @@ cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
 codesign --force --sign - "$STAGE"
 
 pkill -x ClaudePanel || true
+while pgrep -x ClaudePanel >/dev/null; do sleep 0.1; done
 mkdir -p "$HOME/Applications"
 rm -rf "$DEST"
 cp -R "$STAGE" "$DEST"
