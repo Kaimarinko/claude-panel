@@ -87,6 +87,8 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
 
     /// Cleanup runs in `popoverDidClose`, exactly once, whoever closed the popover.
     func closeEditor() {
+        // An animated close overlapping the panel resize (save adds a row) makes the panel flicker.
+        popover?.animates = false
         popover?.close()
     }
 
