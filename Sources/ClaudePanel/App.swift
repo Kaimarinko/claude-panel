@@ -1,4 +1,13 @@
+import AppKit
+
 @main
 enum ClaudePanelApp {
-    static func main() {}
+    @MainActor static let delegate = AppDelegate()
+
+    @MainActor static func main() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        app.run()
+    }
 }

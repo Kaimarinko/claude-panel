@@ -1,0 +1,49 @@
+#!/bin/zsh
+# Test, build a release binary, wrap it in an ad-hoc-signed .app, install to ~/Applications, launch.
+set -euo pipefail
+
+ROOT="${0:A:h}"
+APP_NAME="Claude Panel"
+DEST="$HOME/Applications/$APP_NAME.app"
+STAGE="$ROOT/.build/$APP_NAME.app"
+
+cd "$ROOT"
+attempt=1
+while true; do
+    set +e
+    TEST_OUT="$(swift test 2>&1)"
+    TEST_RC=$?
+    set -e
+    if (( TEST_RC == 0 )); then
+        print -r -- "$TEST_OUT" | tail -5
+        break
+    fi
+    if [[ "$TEST_OUT" == *"plugin for module 'TestingMacros' not found"* ]]; then
+        if (( attempt >= 6 )); then
+            print -r -- "$TEST_OUT"
+            echo "build.sh: swift test hit the TestingMacros toolchain flake on all 6 attempts" >&2
+            exit 1
+        fi
+        echo "swift test hit the TestingMacros flake (attempt $attempt of 6), retrying..."
+        attempt=$((attempt + 1))
+        continue
+    fi
+    print -r -- "$TEST_OUT"
+    echo "build.sh: tests failed" >&2
+    exit 1
+done
+swift build -c release --product ClaudePanel
+BIN="$(swift build -c release --show-bin-path)/ClaudePanel"
+
+rm -rf "$STAGE"
+mkdir -p "$STAGE/Contents/MacOS"
+cp "$BIN" "$STAGE/Contents/MacOS/ClaudePanel"
+cp "$ROOT/Resources/Info.plist" "$STAGE/Contents/Info.plist"
+codesign --force --sign - "$STAGE"
+
+pkill -x ClaudePanel || true
+mkdir -p "$HOME/Applications"
+rm -rf "$DEST"
+cp -R "$STAGE" "$DEST"
+open "$DEST"
+echo "Installed and launched: $DEST"
