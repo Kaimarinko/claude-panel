@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        installMainMenu()
         let model = PanelModel(store: ButtonStore.defaultStore())
         // Only a bundled app may touch login items; `swift run` must never register a debug binary.
         var loginItem: LoginItem?
@@ -26,6 +27,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.controller = controller
         self.coordinator = coordinator
         self.controller = controller
+    }
+
+    /// LSUIElement apps have no menu bar, so Cmd-X/C/V/A/Z only reach text fields through a (hidden) main menu.
+    private func installMainMenu() {
+        let main = NSMenu()
+        let appItem = NSMenuItem()
+        appItem.submenu = NSMenu()
+        main.addItem(appItem)
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Edit")
+        func add(_ title: String, _ action: String, _ key: String, shift: Bool = false) {
+            let item = NSMenuItem(title: title, action: Selector((action)), keyEquivalent: key)
+            if shift { item.keyEquivalentModifierMask = [.command, .shift] }
+            edit.addItem(item)
+        }
+        add("Undo", "undo:", "z")
+        add("Redo", "redo:", "z", shift: true)
+        edit.addItem(.separator())
+        add("Cut", "cut:", "x")
+        add("Copy", "copy:", "c")
+        add("Paste", "paste:", "v")
+        add("Select All", "selectAll:", "a")
+        editItem.submenu = edit
+        main.addItem(editItem)
+        NSApp.mainMenu = main
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

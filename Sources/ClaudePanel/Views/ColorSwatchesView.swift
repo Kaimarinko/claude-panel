@@ -24,6 +24,9 @@ struct ColorSwatchesView: View {
                     )
                     .contentShape(Circle())
                     .onTapGesture { hex = preset.hex }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(preset.name)
                     .help(preset.name)
             }
             ColorPicker("Custom", selection: customColor, supportsOpacity: false)
@@ -36,7 +39,12 @@ struct ColorSwatchesView: View {
         Binding(
             get: { Color(hex: hex) },
             set: { newColor in
-                guard let srgb = NSColor(newColor).usingColorSpace(.sRGB) else { return }
+                // Resolve in a fixed appearance so dynamic colours convert the same way every time.
+                var converted: NSColor?
+                NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance {
+                    converted = NSColor(newColor).usingColorSpace(.sRGB)
+                }
+                guard let srgb = converted else { return }
                 hex = ColorHex.format(
                     r: Double(srgb.redComponent),
                     g: Double(srgb.greenComponent),

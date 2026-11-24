@@ -12,11 +12,11 @@ struct ButtonEditorView: View {
 
     @MainActor
     final class Draft: ObservableObject {
-        @Published var name: String
-        @Published var prompt: String
-        @Published var icon: String
-        @Published var ringColor: String
-        @Published var folder: String
+        @Published var name: String { didSet { saveError = nil } }
+        @Published var prompt: String { didSet { saveError = nil } }
+        @Published var icon: String { didSet { saveError = nil } }
+        @Published var ringColor: String { didSet { saveError = nil } }
+        @Published var folder: String { didSet { saveError = nil } }
         @Published var attempted = false
         @Published var saveError: String?
 
@@ -29,14 +29,6 @@ struct ButtonEditorView: View {
         }
     }
 
-    private var name: String { draft.name }
-    private var prompt: String { draft.prompt }
-    private var icon: String { draft.icon }
-    private var ringColor: String { draft.ringColor }
-    private var folder: String { draft.folder }
-    private var attempted: Bool { draft.attempted }
-    private var saveError: String? { draft.saveError }
-
     init(existing: PanelButton?, onClose: @escaping () -> Void) {
         self.existing = existing
         self.onClose = onClose
@@ -45,12 +37,9 @@ struct ButtonEditorView: View {
 
     private var validation: ValidationResult {
         ButtonValidator.validate(
-            name: name, prompt: prompt, icon: icon, ringColor: ringColor, folder: folder,
+            name: draft.name, prompt: draft.prompt, icon: draft.icon, ringColor: draft.ringColor, folder: draft.folder,
             iconExists: { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil },
-            folderExists: { path in
-                var isDirectory: ObjCBool = false
-                return FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) && isDirectory.boolValue
-            }
+            folderExists: isExistingDirectory
         )
     }
 
@@ -59,11 +48,11 @@ struct ButtonEditorView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(existing == nil ? "New button" : "Edit button").font(.headline)
 
-            field("Name", error: attempted ? result.nameError : nil) {
+            field("Name", error: draft.attempted ? result.nameError : nil) {
                 TextField("Inbox triage", text: $draft.name)
             }
 
-            field("Prompt", error: attempted ? result.promptError : nil) {
+            field("Prompt", error: draft.attempted ? result.promptError : nil) {
                 TextEditor(text: $draft.prompt)
                     .font(.body)
                     .frame(height: 110)
@@ -76,17 +65,18 @@ struct ButtonEditorView: View {
                 note("This prompt is over \(LinkBuilder.promptCap) characters, so the Claude app will cut it short.")
             }
 
-            field("Icon", error: attempted ? result.iconError : nil) {
+            field("Icon", error: draft.attempted ? result.iconError : nil) {
                 IconPickerView(icon: $draft.icon)
             }
 
-            field("Ring colour", error: attempted ? result.colorError : nil) {
+            field("Ring colour", error: draft.attempted ? result.colorError : nil) {
                 ColorSwatchesView(hex: $draft.ringColor)
             }
 
-            field("Folder", error: attempted ? result.folderError : nil) {
+            field("Folder", error: draft.attempted ? result.folderError : nil) {
                 HStack {
-                    Text(folder)
+                    Text(draft.folder)
+                        .help(draft.folder)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .foregroundStyle(.secondary)
@@ -95,7 +85,7 @@ struct ButtonEditorView: View {
                 }
             }
 
-            if let saveError {
+            if let saveError = draft.saveError {
                 Text(saveError).font(.caption).foregroundStyle(.red)
             }
 
@@ -109,6 +99,15 @@ struct ButtonEditorView: View {
         }
         .padding(16)
         .frame(width: 340)
+        .onReceive(model.$state) { state in
+            guard let existing else { return }
+            switch state {
+            case .ready(let buttons):
+                if !buttons.contains(where: { $0.id == existing.id }) { onClose() }
+            case .error:
+                onClose()
+            }
+        }
     }
 
     @ViewBuilder
@@ -132,18 +131,18 @@ struct ButtonEditorView: View {
     private func save(_ result: ValidationResult) {
         draft.attempted = true
         guard result.isValid else { return }
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedIcon = icon.trimmingCharacters(in: .whitespaces)
+        let trimmedName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedIcon = draft.icon.trimmingCharacters(in: .whitespaces)
         let ok: Bool
         if var button = existing {
             button.name = trimmedName
-            button.prompt = prompt
+            button.prompt = draft.prompt
             button.icon = trimmedIcon
-            button.ringColor = ringColor
-            button.folder = folder
+            button.ringColor = draft.ringColor
+            button.folder = draft.folder
             ok = model.update(button)
         } else {
-            ok = model.add(PanelButton(name: trimmedName, prompt: prompt, icon: trimmedIcon, ringColor: ringColor, folder: folder))
+            ok = model.add(PanelButton(name: trimmedName, prompt: draft.prompt, icon: trimmedIcon, ringColor: draft.ringColor, folder: draft.folder))
         }
         if ok {
             onClose()
@@ -157,7 +156,10 @@ struct ButtonEditorView: View {
         openPanel.canChooseDirectories = true
         openPanel.canChooseFiles = false
         openPanel.allowsMultipleSelection = false
-        openPanel.directoryURL = URL(fileURLWithPath: folder)
+        openPanel.sharingType = .none
+        if isExistingDirectory(draft.folder) {
+            openPanel.directoryURL = URL(fileURLWithPath: draft.folder)
+        }
         if openPanel.runModal() == .OK, let url = openPanel.url {
             draft.folder = url.path
         }

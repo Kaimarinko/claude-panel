@@ -27,6 +27,9 @@ struct IconPickerView: View {
                         )
                         .contentShape(Rectangle())
                         .onTapGesture { icon = name }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityLabel(name)
                         .help(name)
                 }
             }

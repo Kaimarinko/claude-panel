@@ -127,7 +127,7 @@ final class PanelController {
         panel.setFrame(
             NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
             display: true,
-            animate: true
+            animate: false
         )
         isPlacingProgrammatically = false
         DispatchQueue.main.async { [weak self] in self?.panel.invalidateShadow() }

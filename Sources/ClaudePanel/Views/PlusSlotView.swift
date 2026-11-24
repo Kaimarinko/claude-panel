@@ -15,6 +15,10 @@ struct PlusSlotView: View {
             .frame(width: PanelLayout.circleDiameter, height: PanelLayout.circleDiameter)
             .contentShape(Circle())
             .onTapGesture { coordinator.showEditor(existing: nil, slotIndex: index) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel("Add a button")
+            .accessibilityAction { coordinator.showEditor(existing: nil, slotIndex: index) }
 
             Color.clear.frame(width: PanelLayout.slotWidth, height: PanelLayout.labelHeight)
         }

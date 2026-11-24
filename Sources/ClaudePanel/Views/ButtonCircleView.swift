@@ -1,9 +1,12 @@
+import AppKit
 import PanelCore
 import SwiftUI
 
 @MainActor
 private final class FlashHolder: ObservableObject {
     @Published var value: ButtonCircleView.Flash = .none
+    /// Bumped on every press/failure so a stale reset can't clear a newer state.
+    var generation = 0
 }
 
 struct ButtonCircleView: View {
@@ -29,13 +32,17 @@ struct ButtonCircleView: View {
             ZStack {
                 Circle().fill(Color.black.opacity(0.25))
                 Circle().strokeBorder(ringColor, lineWidth: 4)
-                Image(systemName: button.icon)
+                Image(systemName: iconName)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)
             }
             .frame(width: PanelLayout.circleDiameter, height: PanelLayout.circleDiameter)
             .contentShape(Circle())
             .onTapGesture { press() }
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(button.name)
+            .accessibilityAction { press() }
 
             Text(labelText)
                 .font(.system(size: 11))
@@ -77,19 +84,27 @@ struct ButtonCircleView: View {
         return "\(button.name)\n\(firstLine)"
     }
 
+    private var iconName: String {
+        NSImage(systemSymbolName: button.icon, accessibilityDescription: nil) == nil ? "play.fill" : button.icon
+    }
+
     private func press() {
-        flash = .pressed
+        let holder = flashHolder
+        holder.generation += 1
+        let pressGeneration = holder.generation
+        holder.value = .pressed
         coordinator.run(button) { outcome in
             switch outcome {
             case .opened:
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    if flash == .pressed { flash = .none }
+                    if holder.generation == pressGeneration, holder.value == .pressed { holder.value = .none }
                 }
             case .failed(let label, let detail):
-                let failure = Flash.failed(label: label, detail: detail)
-                flash = failure
+                holder.generation += 1
+                let failureGeneration = holder.generation
+                holder.value = .failed(label: label, detail: detail)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-                    if flash == failure { flash = .none }
+                    if holder.generation == failureGeneration { holder.value = .none }
                 }
             }
         }

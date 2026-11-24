@@ -4,7 +4,7 @@ import PanelCore
 import SwiftUI
 
 @MainActor
-final class PanelCoordinator: ObservableObject {
+final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     enum RunOutcome: Equatable {
         case opened
         case failed(label: String, detail: String)
@@ -15,15 +15,16 @@ final class PanelCoordinator: ObservableObject {
     weak var controller: PanelController?
     @Published var editorOpen = false
     private var popover: NSPopover?
+    private var editorPreviousApp: NSRunningApplication?
 
     init(model: PanelModel, loginItem: LoginItem?) {
         self.model = model
         self.loginItem = loginItem
+        super.init()
     }
 
     func run(_ button: PanelButton, completion: @escaping @MainActor (RunOutcome) -> Void) {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: button.folder, isDirectory: &isDirectory), isDirectory.boolValue else {
+        guard isExistingDirectory(button.folder) else {
             completion(.failed(label: "Folder missing", detail: "Folder not found: \(button.folder)"))
             return
         }
@@ -40,15 +41,28 @@ final class PanelCoordinator: ObservableObject {
 
     /// Opens the add/edit popover anchored to the circle in slot `slotIndex`.
     func showEditor(existing: PanelButton?, slotIndex: Int) {
-        closeEditor()
         guard let controller else { return }
+        // Replacing an open editor: keep the original previous app and skip its cleanup.
+        var previous = editorPreviousApp
+        if let old = popover {
+            old.delegate = nil
+            old.close()
+            popover = nil
+        } else {
+            previous = beginAlert()
+        }
+        editorPreviousApp = previous
         let editor = ButtonEditorView(existing: existing, onClose: { [weak self] in self?.closeEditor() })
             .environmentObject(model)
+        let hosting = NSHostingController(rootView: editor)
+        hosting.sizingOptions = .preferredContentSize
         let popover = NSPopover()
         popover.behavior = .applicationDefined
         popover.animates = true
-        popover.contentViewController = NSHostingController(rootView: editor)
+        popover.delegate = self
+        popover.contentViewController = hosting
         NSApp.activate()
+        NSColorPanel.shared.sharingType = .none
         editorOpen = true
         // anchorView is flipped (top-left origin), so .maxY puts the popover below the slot.
         popover.show(relativeTo: controller.anchorRect(forSlot: slotIndex), of: controller.anchorView, preferredEdge: .maxY)
@@ -58,19 +72,30 @@ final class PanelCoordinator: ObservableObject {
         self.popover = popover
     }
 
+    /// Cleanup runs in `popoverDidClose`, exactly once, whoever closed the popover.
     func closeEditor() {
         popover?.close()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        guard let closed = notification.object as? NSPopover, closed === popover else { return }
         popover = nil
         editorOpen = false
-        controller?.refreshHover()
+        if NSColorPanel.shared.isVisible { NSColorPanel.shared.close() }
+        let previous = editorPreviousApp
+        editorPreviousApp = nil
+        endAlert(restoring: previous)
     }
 
     func duplicate(_ button: PanelButton) {
         report(model.duplicate(id: button.id))
     }
 
-    func move(id: UUID, to index: Int) {
-        report(model.move(id: id, toIndex: index))
+    @discardableResult
+    func move(id: UUID, to index: Int) -> Bool {
+        let ok = model.move(id: id, toIndex: index)
+        report(ok)
+        return ok
     }
 
     func confirmDelete(_ button: PanelButton) {

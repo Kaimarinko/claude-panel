@@ -20,6 +20,7 @@ struct ErrorStateView: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
+                .help(message)
         }
         .frame(width: PanelLayout.gridWidth, alignment: .leading)
     }
