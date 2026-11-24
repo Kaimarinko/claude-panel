@@ -7,7 +7,13 @@ final class ButtonStoreTests {
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     var store: ButtonStore { ButtonStore(fileURL: dir.appendingPathComponent("buttons.json")) }
 
-    deinit { try? FileManager.default.removeItem(at: dir) }
+    deinit {
+        // Restore permissions that a test may have removed, then clean up.
+        if let e = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil) {
+            for case let url as URL in e { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
+        }
+        try? FileManager.default.removeItem(at: dir)
+    }
 
     @Test func missingFileLoadsAsMissing() {
         #expect(store.load() == .missing)
@@ -100,5 +106,34 @@ final class ButtonStoreTests {
 
     @Test func defaultStoreLivesInApplicationSupport() {
         #expect(ButtonStore.defaultStore().fileURL.path.hasSuffix("Library/Application Support/Claude Panel/buttons.json"))
+    }
+
+    @Test func missingFieldInsideAButtonNamesThePath() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(##"{"version": 1, "buttons": [{"id": "\##(UUID().uuidString)", "prompt": "p", "icon": "i", "ringColor": "#000000", "folder": "/x"}]}"##.utf8).write(to: store.fileURL)
+        #expect(store.load() == .corrupt("Missing field 'name' at buttons.0"))
+    }
+
+    @Test func invalidUUIDNamesThePath() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data(##"{"version": 1, "buttons": [{"id": "nope", "name": "n", "prompt": "p", "icon": "i", "ringColor": "#000000", "folder": "/x"}]}"##.utf8).write(to: store.fileURL)
+        #expect(store.load() == .corrupt("Invalid value at buttons.0.id"))
+    }
+
+    @Test func aFailedPreviousCopyLeavesTheOldPreviousIntact() throws {
+        let first = try store.save([PanelButton(name: "One", prompt: "1", folder: "/x")], expectedSnapshot: nil)
+        let second = try store.save([PanelButton(name: "Two", prompt: "2", folder: "/x")], expectedSnapshot: first)
+        let previousBefore = try Data(contentsOf: store.previousURL)
+        // Block the temp-copy step: the temp path is a directory whose contents can't be deleted.
+        let temp = dir.appendingPathComponent(".buttons.previous.tmp")
+        let sub = temp.appendingPathComponent("sub")
+        try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+        try Data("x".utf8).write(to: sub.appendingPathComponent("f"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: sub.path)
+        #expect(throws: (any Error).self) {
+            try store.save([PanelButton(name: "Three", prompt: "3", folder: "/x")], expectedSnapshot: second)
+        }
+        #expect(try Data(contentsOf: store.previousURL) == previousBefore)
+        #expect(try Data(contentsOf: store.fileURL) == second)
     }
 }

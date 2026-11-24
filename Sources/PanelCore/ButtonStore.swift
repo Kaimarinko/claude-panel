@@ -69,13 +69,19 @@ public struct ButtonStore: Sendable {
 
     private static func describe(_ error: DecodingError) -> String {
         func path(_ context: DecodingError.Context) -> String {
-            let joined = context.codingPath.map(\.stringValue).joined(separator: ".")
-            return joined.isEmpty ? "top level" : joined
+            context.codingPath.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
         }
         switch error {
-        case .dataCorrupted: return "Invalid JSON"
-        case .keyNotFound(let key, _): return "Missing field '\(key.stringValue)'"
-        case .typeMismatch(_, let context), .valueNotFound(_, let context): return "Wrong type at \(path(context))"
+        case .dataCorrupted(let context):
+            let at = path(context)
+            return at.isEmpty ? "Invalid JSON" : "Invalid value at \(at)"
+        case .keyNotFound(let key, let context):
+            let at = path(context)
+            let field = "Missing field '\(key.stringValue)'"
+            return at.isEmpty ? field : "\(field) at \(at)"
+        case .typeMismatch(_, let context), .valueNotFound(_, let context):
+            let at = path(context)
+            return "Wrong type at \(at.isEmpty ? "top level" : at)"
         @unknown default: return "Invalid JSON"
         }
     }

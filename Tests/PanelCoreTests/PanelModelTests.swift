@@ -127,6 +127,22 @@ final class PanelModelTests {
         #expect(model.state == .error("Invalid JSON"))
     }
 
+    @Test func unreadableReloadSaysSo() throws {
+        let model = seeded(["A"])
+        try Data("{ broken".utf8).write(to: fileURL)
+        #expect(model.add(PanelButton(name: "B", prompt: "b", folder: "/x")) == false)
+        #expect(model.lastSaveError == "buttons.json changed outside the panel and can't be read.")
+    }
+
+    @Test func addRefusesADuplicateId() throws {
+        let model = seeded(["A"])
+        let before = try Data(contentsOf: fileURL)
+        #expect(model.add(model.buttons[0]) == false)
+        #expect(model.lastSaveError == "A button with that id already exists.")
+        #expect(try Data(contentsOf: fileURL) == before)
+        #expect(names(model) == ["A"])
+    }
+
     @Test func repeatedAddsKeepTheSnapshotCurrent() {
         let model = seeded(["A", "B", "C"])
         #expect(names(makeModel()) == ["A", "B", "C"])

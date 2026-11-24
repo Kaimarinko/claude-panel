@@ -47,7 +47,11 @@ public final class PanelModel: ObservableObject {
 
     @discardableResult
     public func add(_ button: PanelButton) -> Bool {
-        mutate { list in
+        if buttons.contains(where: { $0.id == button.id }) {
+            lastSaveError = "A button with that id already exists."
+            return false
+        }
+        return mutate { list in
             list.append(button)
             return true
         }
@@ -113,7 +117,11 @@ public final class PanelModel: ObservableObject {
             return true
         } catch ButtonStoreError.changedOnDisk {
             reloadFromDisk()
-            lastSaveError = "buttons.json changed outside the panel, so it was reloaded. Try again."
+            if case .ready = state {
+                lastSaveError = "buttons.json changed outside the panel, so it was reloaded. Try again."
+            } else {
+                lastSaveError = "buttons.json changed outside the panel and can't be read."
+            }
             return false
         } catch {
             lastSaveError = "Couldn't save buttons.json: \(error.localizedDescription)"

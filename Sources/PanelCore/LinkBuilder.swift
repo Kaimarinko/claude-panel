@@ -11,13 +11,12 @@ public enum LinkBuilder {
         charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
     )
 
-    public static func encode(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
+    public static func encode(_ value: String) -> String? {
+        value.addingPercentEncoding(withAllowedCharacters: unreserved)
     }
 
     public static func url(prompt: String, folder: String) -> URL? {
-        guard let q = prompt.addingPercentEncoding(withAllowedCharacters: unreserved),
-              let f = folder.addingPercentEncoding(withAllowedCharacters: unreserved) else { return nil }
+        guard let q = encode(prompt), let f = encode(folder) else { return nil }
         return URL(string: "claude://code/new?q=\(q)&folder=\(f)")
     }
 
