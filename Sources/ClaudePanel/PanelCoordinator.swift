@@ -160,7 +160,10 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
         let response = alert.runModal()
         endAlert(restoring: previous)
         if response == .alertFirstButtonReturn {
-            report(model.delete(id: button.id))
+            let deleted = model.delete(id: button.id)
+            // A deleted button's run would otherwise carry on with nothing to show it.
+            if deleted { runs.stop(button.id) }
+            report(deleted)
         }
     }
 
