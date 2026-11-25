@@ -39,6 +39,15 @@ final class ButtonStoreTests {
         let text = String(decoding: try Data(contentsOf: store.fileURL), as: UTF8.self)
         #expect(text.contains("\"mode\""))
         #expect(text.contains("\"autoSend\""))
+        // v1.1 reads only autoSend, so the mirrored value must be right, not just present.
+        let v11 = try JSONDecoder().decode(V11.self, from: Data(contentsOf: store.fileURL))
+        #expect(v11.buttons.first?.autoSend == true)
+    }
+
+    /// The shape v1.1 of the app decodes.
+    private struct V11: Decodable {
+        let buttons: [B]
+        struct B: Decodable { let autoSend: Bool? }
     }
 
     @Test func saveThenLoadIsLossless() throws {
