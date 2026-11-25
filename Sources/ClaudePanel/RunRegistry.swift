@@ -33,7 +33,7 @@ final class RunRegistry: ObservableObject {
         notifier.requestPermissionIfNeeded()
         update(button.id) { $0.running = true; $0.failure = nil }
         guard let executable = CLIPaths.claudeExecutable() else {
-            finished(button, .failed(reason: BackgroundRunner.notFoundReason, sessionId: nil))
+            failBeforeLaunch(button, reason: BackgroundRunner.notFoundReason)
             return true
         }
         // Skill and command files too: their allowed-tools can approve connector tools.
@@ -43,7 +43,7 @@ final class RunRegistry: ObservableObject {
         let disallowed: [String]
         switch BackgroundRunner.prepare(settingsPath: NSHomeDirectory() + "/.claude/settings.json", skillFiles: skillFiles) {
         case .failure(let refusal):
-            finished(button, .failed(reason: refusal.reason, sessionId: nil))
+            failBeforeLaunch(button, reason: refusal.reason)
             return true
         case .success(let list):
             disallowed = list
@@ -56,6 +56,13 @@ final class RunRegistry: ObservableObject {
         runners[button.id] = runner
         runner.start()
         return true
+    }
+
+    /// A failure before any runner exists: logged here, since only a runner logs its own end.
+    private func failBeforeLaunch(_ button: PanelButton, reason: String) {
+        RunLog.append(RunSummary.logLine(timestamp: ISO8601DateFormatter().string(from: Date()), buttonName: button.name,
+                                         sessionId: nil, outcome: "failed: " + reason, seconds: 0, deniedTools: []))
+        finished(button, .failed(reason: reason, sessionId: nil))
     }
 
     func stop(_ id: UUID) {
