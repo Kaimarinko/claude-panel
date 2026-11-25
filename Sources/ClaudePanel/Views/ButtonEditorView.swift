@@ -43,7 +43,14 @@ struct ButtonEditorView: View {
     private var modeBinding: Binding<PressMode> {
         Binding(
             get: { draft.mode == .fillAndSend && !folderIsDefault ? .fill : draft.mode },
-            set: { new in if !(new == .fillAndSend && !folderIsDefault) { draft.mode = new } }
+            set: { new in
+                if new == .fillAndSend && !folderIsDefault {
+                    // The radio has already drawn the rejected choice; make it read .fill back.
+                    draft.objectWillChange.send()
+                } else {
+                    draft.mode = new
+                }
+            }
         )
     }
 
@@ -81,7 +88,7 @@ struct ButtonEditorView: View {
             if result.slashNote && draft.mode != .background {
                 note("Links can't run slash commands: the Claude app turns / into plain text. Write it as \"Run the daily-inbox-triage skill\" instead.")
             }
-            if result.overCapNote {
+            if result.overCapNote && draft.mode != .background {
                 note("This prompt is over \(LinkBuilder.promptCap) characters, so the Claude app will cut it short.")
             }
 
@@ -125,7 +132,7 @@ struct ButtonEditorView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if !folderIsDefault {
+                if !folderIsDefault && draft.mode != .background {
                     Text("Fill in and send is only for the default folder: other folders show a trust prompt, and an automatic Enter could accept it.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
