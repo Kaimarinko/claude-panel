@@ -29,4 +29,33 @@ struct LineBufferTests {
         #expect(b.flush() == "tail")
         #expect(b.flush() == nil)
     }
+
+    @Test func longLineSplitAcrossManyChunksComesBackIntact() {
+        var b = LineBuffer()
+        let line = String((0..<300 * 1024).map { Character(UnicodeScalar(UInt8(97 + $0 % 26))) })
+        let bytes = Data((line + "\n").utf8)
+        var lines: [String] = []
+        var offset = 0
+        while offset < bytes.count {
+            let end = min(offset + 64 * 1024, bytes.count)
+            lines += b.append(bytes.subdata(in: offset..<end))
+            offset = end
+        }
+        #expect(lines.count == 1)
+        #expect(lines.first == line)
+        #expect(b.flush() == nil)
+    }
+
+    @Test func severalLinesInOneChunkThenAPartialTail() {
+        var b = LineBuffer()
+        #expect(b.append(Data("one\ntwo\nthree\npart".utf8)) == ["one", "two", "three"])
+        #expect(b.flush() == "part")
+        #expect(b.flush() == nil)
+    }
+
+    @Test func aChunkThatIsJustANewlineGivesOneEmptyLine() {
+        var b = LineBuffer()
+        #expect(b.append(Data("\n".utf8)) == [""])
+        #expect(b.flush() == nil)
+    }
 }
