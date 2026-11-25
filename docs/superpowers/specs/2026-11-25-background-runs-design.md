@@ -53,9 +53,9 @@ opens the full session in the Claude app.
   includes the nvm Node bin (`~/.nvm/versions/node/v24.14.1/bin` today).
 - **Opening a run in the app.** `claude://resume?session=<uuid>` imports a command-line session
   into the Claude app and opens it. Verified live by Kai.
+- **Slash commands run in background runs.** `-p "/keybindings-help"` was handled by the CLI
+  itself, with 0 model turns. So the editor's slash note is shown only for the two fill-in modes.
 - **Not yet verified.**
-  - Whether a prompt starting with `/` runs a skill in a background run. It will be checked
-    during the build.
   - Whether `UNUserNotificationCenter` works for the cert-signed bundle. It's expected to; it
     will be checked during the build.
 
@@ -223,4 +223,4 @@ On-screen checklist:
 - Quitting mid-run leaves no `claude` process behind.
 - An existing auto-send button still auto-sends.
 - The first-run notification permission prompt appears.
-- A `/skill` prompt in the background (records whether slash commands work there).
+- A `/skill` prompt in the background runs that skill.
