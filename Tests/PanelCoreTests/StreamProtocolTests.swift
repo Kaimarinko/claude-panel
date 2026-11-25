@@ -57,8 +57,71 @@ struct StreamProtocolTests {
     }
 
     @Test func connectorToolsKeepAnyKeys() {
-        guard case .toolRequest(_, _, _, let paths) = StreamProtocol.parse(Self.granolaRequest) else { Issue.record("not a tool request"); return }
+        let line = ##"{"type":"control_request","request_id":"c1","request":{"subtype":"can_use_tool","tool_name":"mcp__claude_ai_Granola__search_meetings","input":{"path":42,"x":1}}}"##
+        guard case .toolRequest(_, _, _, let paths) = StreamProtocol.parse(line) else { Issue.record("not a tool request"); return }
         #expect(paths == [])
+    }
+
+    static let aliasCases: [(String, String)] = [
+        ("Read", ##"{"path":"/etc/passwd"}"##),
+        ("Read", ##"{"filePath":"/etc/passwd"}"##),
+        ("Glob", ##"{"pattern":"*","directory":"/etc"}"##),
+        ("Grep", ##"{"pattern":"x","directory":"/etc"}"##),
+        ("Grep", ##"{"pattern":"x","include":"*"}"##),
+        ("Grep", ##"{"pattern":"x","path":"/tmp","bogus":1}"##),
+        ("Read", ##"{}"##),
+        ("Glob", ##"{"path":"/tmp"}"##),
+        ("Glob", ##"{"pattern":5}"##),
+        ("Grep", ##"{"path":"/tmp"}"##),
+    ]
+
+    @Test(arguments: aliasCases) func aliasesAndMissingKeysAreRefused(_ tool: String, _ input: String) {
+        let line = ##"{"type":"control_request","request_id":"a1","request":{"subtype":"can_use_tool","tool_name":"\##(tool)","input":\##(input)}}"##
+        guard case .toolRequest(_, _, _, let paths) = StreamProtocol.parse(line) else { Issue.record("not a tool request"); return }
+        #expect(paths == nil)
+    }
+
+    @Test func toolRequestInputRoundTripsThroughAllow() {
+        let line = ##"{"type":"control_request","request_id":"t1","request":{"subtype":"can_use_tool","tool_name":"mcp__x__get_y","input":{"f":0.1,"n":null,"o":{"a":[1,2,{"b":false}]},"-n":true,"s":"é😀\u2028 end"}}}"##
+        guard case .toolRequest(_, _, let inputJSON, _) = StreamProtocol.parse(line),
+              let original = try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8)) as? [String: Any] else {
+            Issue.record("not a tool request"); return
+        }
+        let out = StreamProtocol.allow(requestId: "t1", inputJSON: inputJSON)
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any],
+              let body = (obj["response"] as? [String: Any])?["response"] as? [String: Any],
+              let updated = body["updatedInput"] as? [String: Any] else { Issue.record("bad allow output"); return }
+        let a = try? JSONSerialization.data(withJSONObject: original, options: [.sortedKeys])
+        let b = try? JSONSerialization.data(withJSONObject: updated, options: [.sortedKeys])
+        #expect(a != nil)
+        #expect(a == b)
+        #expect((original["s"] as? String)?.contains("é😀") == true)
+        #expect(original["f"] as? Double == 0.1)
+    }
+
+    @Test func unreadableControlRequestsStillGetAnId() {
+        let surrogate = ##"{"type":"control_request","request_id":"s1","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"\ud800"}}}"##
+        #expect(StreamProtocol.parse(surrogate) == .otherControlRequest(requestId: "s1"))
+        let numeric = ##"{"type":"control_request","request_id":7,"request":{"subtype":"can_use_tool","tool_name":"Read","input":{}}}"##
+        #expect(StreamProtocol.parse(numeric) == .other)
+        let noRequest = ##"{"type":"control_request","request_id":"n1"}"##
+        #expect(StreamProtocol.parse(noRequest) == .otherControlRequest(requestId: "n1"))
+        let broken = ##"{"type":"control_request","request_id": "b1", "request":{"#"##
+        #expect(StreamProtocol.parse(broken) == .otherControlRequest(requestId: "b1"))
+    }
+
+    @Test func canUseToolWithoutNameIsOtherControlRequest() {
+        let line = ##"{"type":"control_request","request_id":"m1","request":{"subtype":"can_use_tool","input":{}}}"##
+        #expect(StreamProtocol.parse(line) == .otherControlRequest(requestId: "m1"))
+    }
+
+    @Test func allowWithUnreadableInputDenies() {
+        for bad in ["[1]", "not json"] {
+            let out = StreamProtocol.allow(requestId: "d1", inputJSON: bad)
+            let body = ((try? JSONSerialization.jsonObject(with: Data(out.utf8)) as? [String: Any])?["response"] as? [String: Any])?["response"] as? [String: Any]
+            #expect(body?["behavior"] as? String == "deny")
+            #expect(body?["message"] as? String == "Claude Panel couldn't read this tool's input")
+        }
     }
 
     @Test func otherControlRequestsAreFlagged() {

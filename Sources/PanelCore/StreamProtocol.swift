@@ -3,7 +3,9 @@ import Foundation
 /// One line of the command-line Claude's stream-json output, reduced to what the panel uses.
 public enum StreamEvent: Equatable, Sendable {
     case initialized(sessionId: String)
-    /// `paths` is nil when a path-like input wasn't a string.
+    /// `paths` is nil (the policy refuses the call) when: a file tool (Read/Glob/Grep) carries a key
+    /// outside its known set; its required key (`file_path` for Read, `pattern` for Glob/Grep) is
+    /// missing or not a string; or an optional path key (`path`) isn't a string.
     case toolRequest(requestId: String, toolName: String, inputJSON: String, paths: [String]?)
     case otherControlRequest(requestId: String)
     case mcpStatus(requestId: String, pending: Int, total: Int)
@@ -18,7 +20,7 @@ public enum StreamProtocol {
 
     public static func parse(_ line: String) -> StreamEvent {
         guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-              let type = object["type"] as? String else { return .other }
+              let type = object["type"] as? String else { return unreadable(line) }
         switch type {
         case "system":
             if object["subtype"] as? String == "init", let id = object["session_id"] as? String {
@@ -26,12 +28,15 @@ public enum StreamProtocol {
             }
             return .other
         case "control_request":
-            guard let id = object["request_id"] as? String, let request = object["request"] as? [String: Any] else { return .other }
+            guard let id = object["request_id"] as? String, let request = object["request"] as? [String: Any] else {
+                return unreadable(line)
+            }
             guard request["subtype"] as? String == "can_use_tool", let name = request["tool_name"] as? String else {
                 return .otherControlRequest(requestId: id)
             }
             let input = request["input"] as? [String: Any] ?? [:]
-            return .toolRequest(requestId: id, toolName: name, inputJSON: encode(input) ?? "{}",
+            guard let inputJSON = encode(input) else { return .otherControlRequest(requestId: id) }
+            return .toolRequest(requestId: id, toolName: name, inputJSON: inputJSON,
                                 paths: pathInputs(toolName: name, input: input))
         case "control_response":
             guard let response = object["response"] as? [String: Any],
@@ -49,6 +54,16 @@ public enum StreamProtocol {
         }
     }
 
+    /// A line the parser can't use. If it is a control request with a findable string request_id, flag it so
+    /// the runner answers `unsupported` (the CLI treats that as a deny) instead of waiting for a reply.
+    static func unreadable(_ line: String) -> StreamEvent {
+        guard line.contains("control_request"),
+              let regex = try? NSRegularExpression(pattern: ##""request_id"\s*:\s*"([^"\\]+)""##),
+              let match = regex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+              let range = Range(match.range(at: 1), in: line) else { return .other }
+        return .otherControlRequest(requestId: String(line[range]))
+    }
+
     /// Input keys the file-reading tools may carry. Any other key on Read/Glob/Grep makes
     /// pathInputs return nil (refused), so a future schema change fails closed.
     static let knownFileToolKeys: [String: Set<String>] = [
@@ -62,15 +77,18 @@ public enum StreamProtocol {
     /// joined onto Glob's `path` when relative (Claude Code resolves it against `path`, not the cwd).
     /// nil when a path key holds a non-string, or a file tool carries an unknown key, so the policy refuses it.
     static func pathInputs(toolName: String, input: [String: Any]) -> [String]? {
-        if let known = knownFileToolKeys[toolName], !Set(input.keys).isSubset(of: known) { return nil }
+        guard let known = knownFileToolKeys[toolName] else { return [] }
+        guard Set(input.keys).isSubset(of: known) else { return nil }
         var paths: [String] = []
+        // Required key: Read needs file_path, Glob and Grep need pattern.
+        let required = toolName == "Read" ? "file_path" : "pattern"
+        guard input[required] is String else { return nil }
         for key in pathKeys {
             guard let value = input[key] else { continue }
             guard let string = value as? String else { return nil }
             paths.append(string)
         }
-        if toolName == "Glob", let value = input["pattern"] {
-            guard let pattern = value as? String else { return nil }
+        if toolName == "Glob", let pattern = input["pattern"] as? String {
             if let base = input["path"] as? String, !pattern.hasPrefix("/"), !pattern.hasPrefix("~") {
                 paths.append(base + "/" + pattern)
             } else {
@@ -89,7 +107,9 @@ public enum StreamProtocol {
     }
 
     public static func allow(requestId: String, inputJSON: String) -> String {
-        let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) ?? [String: Any]()
+        guard let input = (try? JSONSerialization.jsonObject(with: Data(inputJSON.utf8))) as? [String: Any] else {
+            return deny(requestId: requestId, message: "Claude Panel couldn't read this tool's input")
+        }
         return line(["type": "control_response",
                      "response": ["subtype": "success", "request_id": requestId,
                                   "response": ["behavior": "allow", "updatedInput": input]]])
@@ -108,7 +128,11 @@ public enum StreamProtocol {
     }
 
     static func line(_ object: [String: Any]) -> String {
-        (encode(object) ?? "{}") + "\n"
+        guard let encoded = encode(object) else {
+            assertionFailure("StreamProtocol: unencodable message")
+            return "{}\n"
+        }
+        return encoded + "\n"
     }
 
     static func encode(_ object: Any) -> String? {
