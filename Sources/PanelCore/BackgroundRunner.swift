@@ -161,6 +161,11 @@ public final class BackgroundRunner {
     }
     nonisolated static let readHandlerCalls = ReadHandlerCounter()
 
+    /// Groups with a delayed signal still pending (the post-result group-kill or a SIGKILL backstop).
+    /// Each pid leaves when its delayed signal runs. Quitting skips that delayed work, so
+    /// terminateAllForQuit ends these groups too, even after their runner has been released.
+    static var drainingGroups: Set<pid_t> = []
+
     /// The CLI's pid once launched. Its process group has the same id.
     public var processIdentifier: Int32? { pid }
 
@@ -225,8 +230,8 @@ public final class BackgroundRunner {
     }
 
     /// For app quit. Every run that hasn't reported yet reports .stopped. SIGTERM goes to every process
-    /// group first, then one shared wait of up to 1.5s, then SIGKILL to the groups still there.
-    /// Returns when that is done.
+    /// group first (the runners' and any still draining), then one shared wait of up to 1.5s, then
+    /// SIGKILL to the groups still there. Returns when that is done.
     public static func terminateAllForQuit(_ runners: [BackgroundRunner]) {
         var groups: [pid_t] = []
         for runner in runners {
@@ -234,6 +239,8 @@ public final class BackgroundRunner {
             runner.closeStdin()
             if let pid = runner.pid { groups.append(pid) }
         }
+        for pid in drainingGroups.sorted() where !groups.contains(pid) && groupExists(pid) { groups.append(pid) }
+        drainingGroups.removeAll()
         for pid in groups { signal(group: pid, SIGTERM) }
         let deadline = ProcessInfo.processInfo.systemUptime + 1.5
         while groups.contains(where: groupExists) && ProcessInfo.processInfo.systemUptime < deadline { usleep(50_000) }
@@ -348,8 +355,12 @@ public final class BackgroundRunner {
     private func closeInputAfterResult() {
         closeStdin()
         guard let pid else { return }
+        Self.drainingGroups.insert(pid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
-            if Self.groupExists(pid) { Self.terminate(group: pid) }
+            MainActor.assumeIsolated {
+                Self.drainingGroups.remove(pid)
+                if Self.groupExists(pid) { Self.terminate(group: pid) }
+            }
         }
     }
 
@@ -361,10 +372,15 @@ public final class BackgroundRunner {
 
     /// SIGTERM now, SIGKILL 3s later if anything in the group is left: grandchildren may ignore SIGTERM.
     /// Only the pid is captured, so this runs even if the runner has been released.
-    nonisolated static func terminate(group pid: pid_t) {
+    static func terminate(group pid: pid_t) {
         signal(group: pid, SIGTERM)
+        guard groupExists(pid) else { return }
+        drainingGroups.insert(pid)
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            if groupExists(pid) { signal(group: pid, SIGKILL) }
+            MainActor.assumeIsolated {
+                drainingGroups.remove(pid)
+                if groupExists(pid) { signal(group: pid, SIGKILL) }
+            }
         }
     }
 

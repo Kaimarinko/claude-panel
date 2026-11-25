@@ -31,6 +31,7 @@ struct BackgroundRunnerTests {
             closeout) exec 1>&-; echo closed > "$FAKE_OUT"; sleep 1; exit 0 ;;
             stop) ( trap '' TERM; exec sleep 30 ) & echo $! > "$FAKE_OUT" ;;
             linger) printf '%s\n' "$result"; sleep 0.3; exit 0 ;;
+            drain) ( trap '' TERM; exec sleep 30 ) >/dev/null 2>&1 & echo $! > "$FAKE_OUT"; printf '%s\n' "$result" ;;
             noinit-result) printf '%s\n' "$result" ;;
             noinit-assistant) printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[]},"session_id":"sess-1"}' ;;
             hang) ;;
@@ -251,6 +252,36 @@ struct BackgroundRunnerTests {
         })
         BackgroundRunner.terminateAllForQuit([a.runner])
         #expect(a.recorder.outcomes == [.stopped])
+    }
+
+    @Test func terminateAllForQuitEndsGroupsStillDrainingAfterTheirRunReported() async throws {
+        // drain: a grandchild that ignores SIGTERM outlives the reported run, as a connector server can.
+        let fake = try makeFake(mode: "drain")
+        var outcomes: [BackgroundRunner.Outcome] = []
+        var runner: BackgroundRunner? = BackgroundRunner(
+            button: PanelButton(name: "D", prompt: "hi", folder: fake.dir.path),
+            executable: fake.dir.appendingPathComponent("claude").path, rawArguments: [],
+            environment: fake.environment, onFinish: { outcomes.append($0) })
+        weak var released = runner
+        runner?.start()
+        let pid = try #require(runner?.processIdentifier)
+        #expect(await waitUntil(4) { !outcomes.isEmpty })
+        let reportedAt = ProcessInfo.processInfo.systemUptime
+        guard case .finished = outcomes.first else {
+            Issue.record("expected a finished run, got \(outcomes)")
+            return
+        }
+        let grandchild = try #require(Int32((fake.outText() ?? "").trimmingCharacters(in: .whitespacesAndNewlines)))
+        runner = nil
+        #expect(await waitUntil(2) { released == nil })
+        #expect(BackgroundRunner.drainingGroups.contains(pid))
+        #expect(!Self.groupGone(pid))
+        // The runner's own delayed group-kill fires 5s after the result; quit must not wait for it.
+        #expect(ProcessInfo.processInfo.systemUptime - reportedAt < 3)
+        BackgroundRunner.terminateAllForQuit([])
+        #expect(ProcessInfo.processInfo.systemUptime - reportedAt < 5)
+        #expect(await waitUntil(1) { Self.groupGone(pid) && Self.processGone(grandchild) })
+        #expect(!BackgroundRunner.drainingGroups.contains(pid))
     }
 
     @Test func runTimeoutFailsAndEndsTheGroup() async throws {
