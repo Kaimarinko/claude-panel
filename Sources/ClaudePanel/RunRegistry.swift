@@ -26,7 +26,7 @@ final class RunRegistry: ObservableObject {
     func status(for id: UUID) -> Status { statuses[id] ?? Status() }
 
     /// Starts a run unless this button already has one; returns false if it was already running.
-    /// Every press re-reads the settings files, so a rule added since the last run is caught.
+    /// Every press re-reads the settings, skill and command files, so a rule added since the last run is caught.
     @discardableResult
     func start(_ button: PanelButton) -> Bool {
         guard runners[button.id] == nil else { return false }
@@ -36,8 +36,12 @@ final class RunRegistry: ObservableObject {
             finished(button, .failed(reason: BackgroundRunner.notFoundReason, sessionId: nil))
             return true
         }
+        // Skill and command files too: their allowed-tools can approve connector tools.
+        let skillFiles = SkillFiles.read(SkillFiles.paths(home: NSHomeDirectory())) { path in
+            RunLog.append("\(ISO8601DateFormatter().string(from: Date()))\tskill check skipped an unreadable file: \(path)")
+        }
         let disallowed: [String]
-        switch BackgroundRunner.prepare(settingsPath: NSHomeDirectory() + "/.claude/settings.json") {
+        switch BackgroundRunner.prepare(settingsPath: NSHomeDirectory() + "/.claude/settings.json", skillFiles: skillFiles) {
         case .failure(let refusal):
             finished(button, .failed(reason: refusal.reason, sessionId: nil))
             return true
