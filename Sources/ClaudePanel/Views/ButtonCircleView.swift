@@ -19,6 +19,8 @@ struct ButtonCircleView: View {
     let button: PanelButton
     let index: Int
     @EnvironmentObject private var coordinator: PanelCoordinator
+    @EnvironmentObject private var runs: RunRegistry
+    private var run: RunRegistry.Status { runs.status(for: button.id) }
     // @StateObject rather than @State: the @State macro's plugin ships only with Xcode.
     @StateObject private var flashHolder = FlashHolder()
 
@@ -35,14 +37,26 @@ struct ButtonCircleView: View {
                 Image(systemName: iconName)
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)
+                if run.running {
+                    SpinningArc().allowsHitTesting(false)
+                }
             }
             .overlay(alignment: .bottomTrailing) {
-                if button.willAutoSend {
-                    Image(systemName: "paperplane.fill")
+                if let badge = badgeSymbol {
+                    Image(systemName: badge)
                         .font(.system(size: 7, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 14, height: 14)
                         .background(Circle().fill(Color.black.opacity(0.85)))
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if run.unread && !run.running {
+                    Circle()
+                        .fill(Color(nsColor: .systemBlue))
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: 1))
                         .accessibilityHidden(true)
                 }
             }
@@ -52,7 +66,7 @@ struct ButtonCircleView: View {
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(button.name)
-            .accessibilityHint(button.willAutoSend ? "Sends automatically" : "")
+            .accessibilityHint(modeHint)
             .accessibilityAction { press() }
 
             Text(labelText)
@@ -67,6 +81,12 @@ struct ButtonCircleView: View {
         .contextMenu {
             Button("Edit…") { coordinator.showEditor(existing: button, slotIndex: index) }
             Button("Duplicate") { coordinator.duplicate(button) }
+            if run.running {
+                Button("Stop run") { runs.stop(button.id) }
+            }
+            if run.lastSessionId != nil {
+                Button("Open last result") { runs.openLastResult(button.id) }
+            }
             Divider()
             Button("Delete…") { coordinator.confirmDelete(button) }
         }
@@ -74,26 +94,42 @@ struct ButtonCircleView: View {
 
     private var ringColor: Color {
         switch flash {
-        case .none: return Color(hex: button.ringColor)
         case .pressed: return .white
         case .failed: return .red
+        case .none: return run.failure != nil ? .red : Color(hex: button.ringColor)
         }
     }
 
     private var labelText: String {
         if case .failed(let label, _) = flash { return label }
+        if run.failure != nil { return "Run failed" }
+        if run.running { return "Running…" }
         return button.name
     }
 
     private var labelColor: Color {
         if case .failed = flash { return .red }
-        return .white
+        return run.failure != nil ? .red : .white
+    }
+
+    private var badgeSymbol: String? {
+        if button.willAutoSend { return "paperplane.fill" }
+        if button.runsInBackground { return "moon.fill" }
+        return nil
+    }
+
+    private var modeHint: String {
+        if button.willAutoSend { return "Sends automatically" }
+        if button.runsInBackground { return run.running ? "Running in the background" : "Runs in the background" }
+        return ""
     }
 
     private var helpText: String {
         if case .failed(_, let detail) = flash { return detail }
+        if let failure = run.failure { return failure }
         let firstLine = button.prompt.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? ""
-        return "\(button.name)\n\(firstLine)" + (button.willAutoSend ? "\nSends automatically" : "")
+        let suffix = modeHint.isEmpty ? "" : "\n" + modeHint
+        return "\(button.name)\n\(firstLine)\(suffix)"
     }
 
     private var iconName: String {
@@ -119,6 +155,22 @@ struct ButtonCircleView: View {
                     if holder.generation == failureGeneration { holder.value = .none }
                 }
             }
+        }
+    }
+}
+
+/// A white arc spinning over the ring while a background run is going. TimelineView drives it,
+/// because SwiftUI's @State macro (needed for a repeatForever animation) isn't available without Xcode.
+private struct SpinningArc: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            let period = 1.2
+            let angle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period * 360
+            Circle()
+                .trim(from: 0, to: 0.28)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .rotationEffect(.degrees(angle))
+                .padding(2) // centres the stroke on the 4pt ring drawn with strokeBorder
         }
     }
 }

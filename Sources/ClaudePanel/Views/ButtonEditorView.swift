@@ -39,8 +39,20 @@ struct ButtonEditorView: View {
 
     private var folderIsDefault: Bool { LinkBuilder.linkFolder(for: draft.folder) == nil }
 
-    private var autoSendBinding: Binding<Bool> {
-        Binding(get: { draft.mode == .fillAndSend && folderIsDefault }, set: { draft.mode = $0 ? .fillAndSend : .fill })
+    /// "Fill in and send" can't be chosen, or shown as chosen, for a non-default folder.
+    private var modeBinding: Binding<PressMode> {
+        Binding(
+            get: { draft.mode == .fillAndSend && !folderIsDefault ? .fill : draft.mode },
+            set: { new in if !(new == .fillAndSend && !folderIsDefault) { draft.mode = new } }
+        )
+    }
+
+    private var modeCaption: String {
+        switch modeBinding.wrappedValue {
+        case .fill: return "Opens Claude with the prompt filled in. You press Enter."
+        case .fillAndSend: return "Presses Enter for you once Claude opens. Needs Accessibility permission."
+        case .background: return "Runs out of sight with read-only tools (Opus 5.5), then notifies you. Click the notification to open it in Claude."
+        }
     }
 
     private var validation: ValidationResult {
@@ -66,7 +78,7 @@ struct ButtonEditorView: View {
                     .frame(height: 110)
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.4)))
             }
-            if result.slashNote {
+            if result.slashNote && draft.mode != .background {
                 note("Links can't run slash commands: the Claude app turns / into plain text. Write it as \"Run the daily-inbox-triage skill\" instead.")
             }
             if result.overCapNote {
@@ -91,23 +103,34 @@ struct ButtonEditorView: View {
                     Spacer()
                     Button("Choose…") { chooseFolder() }
                 }
-                Text(LinkBuilder.linkFolder(for: draft.folder) == nil
-                     ? "Opens with no trust prompt"
-                     : "Claude will ask to trust this folder each time")
+                Text(draft.mode == .background
+                     ? "The background run works in this folder"
+                     : LinkBuilder.linkFolder(for: draft.folder) == nil
+                        ? "Opens with no trust prompt"
+                        : "Claude will ask to trust this folder each time")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Toggle("Send automatically", isOn: autoSendBinding)
-                    .toggleStyle(.checkbox)
-                    .disabled(!folderIsDefault)
-                Text(folderIsDefault
-                     ? "Presses Enter for you once Claude opens. Needs Accessibility permission."
-                     : "Only for the default folder: other folders show a trust prompt, and an automatic Enter could accept it.")
+                Text("When pressed").font(.caption).foregroundStyle(.secondary)
+                Picker("When pressed", selection: modeBinding) {
+                    Text("Fill in").tag(PressMode.fill)
+                    Text("Fill in and send").tag(PressMode.fillAndSend)
+                    Text("Run in background").tag(PressMode.background)
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+                Text(modeCaption)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if !folderIsDefault {
+                    Text("Fill in and send is only for the default folder: other folders show a trust prompt, and an automatic Enter could accept it.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             if let saveError = draft.saveError {
