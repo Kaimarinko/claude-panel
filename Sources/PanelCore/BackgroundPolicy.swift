@@ -10,10 +10,11 @@ public enum PolicyDecision: Equatable, Sendable {
 public enum BackgroundPolicy {
     public static let denyMessage = "Claude Panel background runs are read-only"
     public static let readVerbs: Set<String> = ["get", "list", "search", "read", "query", "fetch"]
-    /// Skill is safe ONLY because the runner launches the CLI with
-    /// `--tools Read,Glob,Grep,ToolSearch,Skill,TodoWrite`, which removes every other built-in
-    /// tool. A skill's `allowed-tools` could otherwise grant built-in tools behind the panel's
-    /// back. If the runner ever stops passing that allowlist, Skill must be denied.
+    /// The CLI's built-in tools for a background run. The runner passes exactly this list as
+    /// `--tools`, which removes every other built-in tool. That is what makes allowing Skill
+    /// safe: a skill's `allowed-tools` could otherwise grant built-in tools behind the panel's
+    /// back. If the runner ever stops passing it, Skill must be denied.
+    public static let cliTools = ["Read", "Glob", "Grep", "ToolSearch", "Skill", "TodoWrite"]
     static let housekeeping: Set<String> = ["ToolSearch", "Skill", "TodoWrite"]
     static let fileReaders: Set<String> = ["Read", "Glob", "Grep"]
     /// Any of these words anywhere in a connector action name means write or egress.
@@ -22,7 +23,9 @@ public enum BackgroundPolicy {
         "patch", "upload", "move", "copy", "trash", "archive", "mark", "label", "share",
         "execute", "run", "apply", "submit", "publish", "merge", "invite", "schedule", "cancel",
         "reply", "forward", "respond", "clear", "restore", "duplicate", "insert", "append",
-        "import", "certify", "url", "webhook", "http", "request", "and", "or",
+        "import", "certify", "url", "webhook", "http", "request",
+        "purge", "destroy", "drop", "revoke", "grant", "approve", "transition", "assign", "edit",
+        "modify", "save", "sync", "rename", "enable", "disable", "install", "comment", "close",
     ]
 
     /// - Parameter paths: the tool's path-like inputs (StreamProtocol.pathInputs); nil when one

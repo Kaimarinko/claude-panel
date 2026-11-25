@@ -24,6 +24,7 @@ struct BackgroundPolicyTests {
         "mcp__metabase-mcp__list",
         "mcp__claude_ai_Granola__get_meeting_transcript",
         "mcp__claude_ai_Gmail__search_threads",
+        "mcp__claude_ai_Slack__slack_search_public_and_private",
     ])
     func readConnectorToolsAreAllowed(name: String) {
         #expect(BackgroundPolicy.decide(toolName: name, paths: [], folder: "/f", home: "/h") == .allow)
@@ -47,6 +48,9 @@ struct BackgroundPolicyTests {
         "mcp__x__fetch_url",
         "mcp__x__delete__get",
         "mcp__get__send_mail",
+        "mcp__x__get_and_purge_cache",
+        "mcp__x__get_and_revoke_token",
+        "mcp__x__list_and_close",
         "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Frobnicate",
     ])
     func everythingElseIsDenied(name: String) {
@@ -179,5 +183,9 @@ struct BackgroundPolicyTests {
     /// `--tools Read,Glob,Grep,ToolSearch,Skill,TodoWrite` (Task 8).
     @Test func skillIsAllowed() {
         #expect(BackgroundPolicy.decide(toolName: "Skill", paths: nil, folder: "/f", home: "/h") == .allow)
+    }
+
+    @Test func cliToolsMatchesPolicySets() {
+        #expect(Set(BackgroundPolicy.cliTools) == BackgroundPolicy.housekeeping.union(BackgroundPolicy.fileReaders))
     }
 }
