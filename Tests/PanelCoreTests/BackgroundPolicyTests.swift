@@ -22,6 +22,8 @@ struct BackgroundPolicyTests {
         "mcp__claude_ai_Atlassian_MCP__searchJiraIssuesUsingJql",
         "mcp__claude_ai_HubSpot__query_crm_data",
         "mcp__metabase-mcp__list",
+        "mcp__claude_ai_Granola__get_meeting_transcript",
+        "mcp__claude_ai_Gmail__search_threads",
     ])
     func readConnectorToolsAreAllowed(name: String) {
         #expect(BackgroundPolicy.decide(toolName: name, paths: [], folder: "/f", home: "/h") == .allow)
@@ -38,6 +40,13 @@ struct BackgroundPolicyTests {
         "mcp__claude_ai_Google_Drive__download_file_content",
         "mcp__claude_ai_Gmail__",
         "mcp__oops",
+        "mcp__x__get_or_create_folder",
+        "mcp__x__readAndDelete",
+        "mcp__claude_ai_Gmail__getDraftAndSend",
+        "mcp__send_mail__send_list_purge",
+        "mcp__x__fetch_url",
+        "mcp__x__delete__get",
+        "mcp__get__send_mail",
         "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Frobnicate",
     ])
     func everythingElseIsDenied(name: String) {
@@ -113,5 +122,62 @@ struct BackgroundPolicyTests {
     @Test func nonStringPathIsDenied() throws {
         let t = try Tree()
         #expect(t.decide("Read", nil) == .deny(BackgroundPolicy.denyMessage))
+    }
+
+    // MARK: hardening
+
+    @Test func emptyAndHomePathsAreDenied() throws {
+        let t = try Tree()
+        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        #expect(t.decide("Read", [""]) == deny)
+        #expect(t.decide("Read", ["~"]) == deny)
+    }
+
+    @Test func dotDotAnywhereIsDenied() throws {
+        let t = try Tree()
+        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        #expect(t.decide("Read", [t.folder + "/link/../x"]) == deny)
+        #expect(t.decide("Read", [t.folder + "/sub/../sub/notes.md"]) == deny)
+        #expect(t.decide("Glob", [t.folder + "/**/../x"]) == deny)
+        #expect(t.decide("Read", ["sub/../sub/notes.md"]) == deny)
+    }
+
+    @Test func unsafeRootsAreDenied() throws {
+        let t = try Tree()
+        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        #expect(BackgroundPolicy.decide(toolName: "Grep", paths: [], folder: "/", home: t.home) == deny)
+        #expect(BackgroundPolicy.decide(toolName: "Read", paths: ["/etc/hosts"], folder: "/", home: t.home) == deny)
+        #expect(BackgroundPolicy.decide(toolName: "Read", paths: [t.folder + "/sub/notes.md"], folder: t.folder, home: "") == deny)
+        #expect(BackgroundPolicy.decide(toolName: "Grep", paths: [], folder: "", home: t.home) == deny)
+        #expect(BackgroundPolicy.decide(toolName: "Grep", paths: [], folder: "relative", home: t.home) == deny)
+        #expect(BackgroundPolicy.decide(toolName: "Grep", paths: [], folder: t.folder, home: "/") == deny)
+    }
+
+    @Test func dotClaudeAllowanceIsNarrow() throws {
+        let t = try Tree()
+        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        #expect(t.decide("Read", [t.home + "/.claude/history.jsonl"]) == deny)
+        #expect(t.decide("Read", [t.home + "/.claude/projects/p/abc.jsonl"]) == deny)
+        #expect(t.decide("Read", [t.home + "/.claude/file-history/a"]) == deny)
+        #expect(t.decide("Read", [t.home + "/.claude/projects/memory/x"]) == deny)
+        #expect(t.decide("Read", [t.home + "/.claude/projects/p/memory/MEMORY.md"]) == .allow)
+        #expect(t.decide("Read", [t.home + "/.claude/skills/demo/SKILL.md"]) == .allow)
+        #expect(t.decide("Read", [t.home + "/.claude/plugins/x/y.md"]) == .allow)
+        #expect(t.decide("Read", [t.home + "/.claude/CLAUDE.md"]) == .allow)
+        #expect(t.decide("Read", ["~/.claude/CLAUDE.md"]) == .allow)
+        #expect(t.decide("Read", [t.home + "/.claude/voice-profile.md"]) == .allow)
+    }
+
+    @Test func grepAndGlobOutsideTheFolderAreDenied() throws {
+        let t = try Tree()
+        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        #expect(t.decide("Grep", [t.outside]) == deny)
+        #expect(t.decide("Glob", [t.outside + "/**/*"]) == deny)
+    }
+
+    /// Skill is allowed ONLY because the runner launches the CLI with
+    /// `--tools Read,Glob,Grep,ToolSearch,Skill,TodoWrite` (Task 8).
+    @Test func skillIsAllowed() {
+        #expect(BackgroundPolicy.decide(toolName: "Skill", paths: nil, folder: "/f", home: "/h") == .allow)
     }
 }

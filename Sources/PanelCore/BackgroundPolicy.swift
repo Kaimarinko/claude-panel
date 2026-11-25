@@ -10,15 +10,28 @@ public enum PolicyDecision: Equatable, Sendable {
 public enum BackgroundPolicy {
     public static let denyMessage = "Claude Panel background runs are read-only"
     public static let readVerbs: Set<String> = ["get", "list", "search", "read", "query", "fetch"]
+    /// Skill is safe ONLY because the runner launches the CLI with
+    /// `--tools Read,Glob,Grep,ToolSearch,Skill,TodoWrite`, which removes every other built-in
+    /// tool. A skill's `allowed-tools` could otherwise grant built-in tools behind the panel's
+    /// back. If the runner ever stops passing that allowlist, Skill must be denied.
     static let housekeeping: Set<String> = ["ToolSearch", "Skill", "TodoWrite"]
     static let fileReaders: Set<String> = ["Read", "Glob", "Grep"]
+    /// Any of these words anywhere in a connector action name means write or egress.
+    static let writeWords: Set<String> = [
+        "create", "update", "delete", "remove", "send", "post", "write", "set", "add", "put",
+        "patch", "upload", "move", "copy", "trash", "archive", "mark", "label", "share",
+        "execute", "run", "apply", "submit", "publish", "merge", "invite", "schedule", "cancel",
+        "reply", "forward", "respond", "clear", "restore", "duplicate", "insert", "append",
+        "import", "certify", "url", "webhook", "http", "request", "and", "or",
+    ]
 
     /// - Parameter paths: the tool's path-like inputs (StreamProtocol.pathInputs); nil when one
     ///   of them wasn't a string, which is refused.
     public static func decide(toolName: String, paths: [String]?, folder: String, home: String) -> PolicyDecision {
         if housekeeping.contains(toolName) { return .allow }
         if fileReaders.contains(toolName) {
-            guard let paths, paths.allSatisfy({ isAllowedPath($0, folder: folder, home: home) }) else {
+            guard isSafeRoot(folder), isSafeRoot(home), let paths,
+                  paths.allSatisfy({ isAllowedPath($0, folder: folder, home: home) }) else {
                 return .deny(denyMessage)
             }
             return .allow
@@ -27,17 +40,30 @@ public enum BackgroundPolicy {
         return .deny(denyMessage)
     }
 
-    /// `mcp__<server>__<action>` whose action, after skipping words that repeat the server's
-    /// name, starts with a read verb.
+    /// `mcp__<server>__<action>`. The `__` split is ambiguous, so every split point must pass:
+    /// the action must start with a read verb (after skipping leading words that repeat the
+    /// server's name, never a verb) and contain no write or egress word.
     public static func isReadOnlyConnectorTool(_ name: String) -> Bool {
-        let parts = name.components(separatedBy: "__")
-        guard parts.count >= 3, parts[0] == "mcp" else { return false }
-        let server = parts[1..<(parts.count - 1)].joined(separator: "_")
+        let segments = name.components(separatedBy: "__")
+        guard segments.count >= 3, segments[0] == "mcp" else { return false }
+        let rest = Array(segments.dropFirst())
+        for k in 1..<rest.count {
+            let server = rest[0..<k].joined(separator: "__")
+            let action = rest[k...].joined(separator: "__")
+            if !actionIsReadOnly(action, server: server) { return false }
+        }
+        return true
+    }
+
+    static func actionIsReadOnly(_ action: String, server: String) -> Bool {
         let serverWords = Set(words(server)).subtracting(["claude", "ai", "mcp"])
-        var action = words(parts[parts.count - 1])
-        while let first = action.first, serverWords.contains(first) { action.removeFirst() }
-        guard let verb = action.first else { return false }
-        return readVerbs.contains(verb)
+        var actionWords = words(action)
+        while let first = actionWords.first, serverWords.contains(first),
+              !readVerbs.contains(first), !writeWords.contains(first) {
+            actionWords.removeFirst()
+        }
+        guard let verb = actionWords.first, readVerbs.contains(verb) else { return false }
+        return !actionWords.contains(where: { writeWords.contains($0) })
     }
 
     /// Lowercased words, split on `_ - . space` and lower→upper camelCase boundaries.
@@ -63,18 +89,38 @@ public enum BackgroundPolicy {
         return result
     }
 
-    /// Inside the button folder after resolving symlinks, or inside ~/.claude after removing `..`.
-    /// ~/.claude is not symlink-resolved on purpose: ~/.claude/skills entries are Kai's own
-    /// symlinks into his skill repos, which can live outside the button folder.
+    static func isSafeRoot(_ path: String) -> Bool {
+        path.hasPrefix("/") && path != "/"
+    }
+
+    static func hasDotDot(_ path: String) -> Bool {
+        path.split(separator: "/", omittingEmptySubsequences: true).contains("..")
+    }
+
+    /// Denies empty paths, bare `~`, and any path with a `..` component (before or after
+    /// wildcards). Otherwise allows a path that, with symlinks resolved, is inside the button
+    /// folder, or that (standardised, not symlink-resolved) is one of the allowed ~/.claude
+    /// locations: skills/, plugins/, CLAUDE.md, voice-profile.md, projects/<dir>/memory/.
+    /// ~/.claude is not symlink-resolved on purpose: skills entries are Kai's own symlinks into
+    /// his skill repos, which can live outside the button folder.
     static func isAllowedPath(_ raw: String, folder: String, home: String) -> Bool {
+        if raw.isEmpty || raw == "~" || hasDotDot(raw) { return false }
         let expanded = expand(raw, home: home, relativeTo: folder)
         if within(resolve(expanded), resolve(folder)) { return true }
-        return within(standardise(expanded), standardise(home + "/.claude"))
+        return isAllowedDotClaude(standardise(expanded), home: standardise(home))
+    }
+
+    static func isAllowedDotClaude(_ path: String, home: String) -> Bool {
+        let base = home + "/.claude/"
+        guard path.hasPrefix(base) else { return false }
+        let rel = String(path.dropFirst(base.count))
+        if rel == "CLAUDE.md" || rel == "voice-profile.md" { return true }
+        if rel.hasPrefix("skills/") || rel.hasPrefix("plugins/") { return true }
+        let parts = rel.split(separator: "/", omittingEmptySubsequences: true)
+        return parts.count >= 3 && parts[0] == "projects" && parts[2] == "memory"
     }
 
     static func expand(_ path: String, home: String, relativeTo base: String) -> String {
-        if path.isEmpty { return base }
-        if path == "~" { return home }
         if path.hasPrefix("~/") { return home + path.dropFirst(1) }
         if path.hasPrefix("/") { return path }
         return base + "/" + path
