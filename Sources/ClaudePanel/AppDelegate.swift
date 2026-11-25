@@ -24,7 +24,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             item.applyFirstLaunchDefault()
             loginItem = item
         }
-        let coordinator = PanelCoordinator(model: model, loginItem: loginItem)
+        let runs = RunRegistry(notifier: Notifier())
+        let coordinator = PanelCoordinator(model: model, loginItem: loginItem, runs: runs)
         let controller = PanelController(coordinator: coordinator)
         coordinator.controller = controller
         self.coordinator = coordinator
@@ -54,6 +55,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editItem.submenu = edit
         main.addItem(editItem)
         NSApp.mainMenu = main
+    }
+
+    /// Quitting stops every background run, so no `claude` process outlives the panel.
+    func applicationWillTerminate(_ notification: Notification) {
+        coordinator?.runs.stopAll()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

@@ -12,6 +12,7 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
 
     let model: PanelModel
     let loginItem: LoginItem?
+    let runs: RunRegistry
     weak var controller: PanelController?
     @Published var editorOpen = false
     private var popover: NSPopover?
@@ -20,9 +21,10 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
     private var autoSender: AutoSender!
     private var pressGate = PressGate()
 
-    init(model: PanelModel, loginItem: LoginItem?) {
+    init(model: PanelModel, loginItem: LoginItem?, runs: RunRegistry) {
         self.model = model
         self.loginItem = loginItem
+        self.runs = runs
         super.init()
         autoSender = AutoSender(isBlocked: { [weak self] in
             (self?.editorOpen ?? false) || NSApp.modalWindow != nil || NSApp.isActive || NSApp.keyWindow != nil
@@ -36,6 +38,12 @@ final class PanelCoordinator: NSObject, ObservableObject, NSPopoverDelegate {
         let token = pressGate.begin()
         guard isExistingDirectory(button.folder) else {
             completion(.failed(label: "Folder missing", detail: "Folder not found: \(button.folder)"))
+            return
+        }
+        if button.runsInBackground {
+            // A second press on a running button starts nothing; the press flash is the feedback.
+            runs.start(button)
+            completion(.opened)
             return
         }
         guard let url = LinkBuilder.url(prompt: button.prompt, folder: LinkBuilder.linkFolder(for: button.folder)) else {

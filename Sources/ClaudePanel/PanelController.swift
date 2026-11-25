@@ -38,6 +38,7 @@ final class PanelController {
             rootView: PanelRootView()
                 .environmentObject(coordinator)
                 .environmentObject(coordinator.model)
+                .environmentObject(coordinator.runs)
         )
         hosting.sizingOptions = []
 
