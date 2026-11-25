@@ -706,8 +706,28 @@ struct StreamProtocolTests {
             Issue.record("not tool requests"); return
         }
         #expect(readPaths == ["/etc/hosts"])
-        #expect(globPaths == ["/tmp/x", "**/*.md"])
+        #expect(globPaths == ["/tmp/x", "/tmp/x/**/*.md"])
         #expect(badPaths == nil)
+    }
+
+    @Test func globPatternWithoutPathOrAbsoluteIsKeptAsIs() {
+        let noPath = ##"{"type":"control_request","request_id":"g1","request":{"subtype":"can_use_tool","tool_name":"Glob","input":{"pattern":"**/*.md"}}}"##
+        let absolute = ##"{"type":"control_request","request_id":"g2","request":{"subtype":"can_use_tool","tool_name":"Glob","input":{"pattern":"/etc/*","path":"/tmp/x"}}}"##
+        guard case .toolRequest(_, _, _, let a) = StreamProtocol.parse(noPath),
+              case .toolRequest(_, _, _, let b) = StreamProtocol.parse(absolute) else { Issue.record("not tool requests"); return }
+        #expect(a == ["**/*.md"])
+        #expect(b == ["/tmp/x", "/etc/*"])
+    }
+
+    @Test func unknownKeyOnAFileToolIsRefused() {
+        let line = ##"{"type":"control_request","request_id":"u1","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"/tmp/a","follow":"/etc"}}}"##
+        guard case .toolRequest(_, _, _, let paths) = StreamProtocol.parse(line) else { Issue.record("not a tool request"); return }
+        #expect(paths == nil)
+    }
+
+    @Test func connectorToolsKeepAnyKeys() {
+        guard case .toolRequest(_, _, _, let paths) = StreamProtocol.parse(Self.granolaRequest) else { Issue.record("not a tool request"); return }
+        #expect(paths == [])
     }
 
     @Test func otherControlRequestsAreFlagged() {
@@ -839,16 +859,34 @@ public enum StreamProtocol {
         }
     }
 
-    /// String values of the path-like inputs, plus Glob's pattern (which can point anywhere).
-    /// nil when a path key holds a non-string, so the policy refuses it.
+    /// Input keys the file-reading tools may carry. Any other key on Read/Glob/Grep makes
+    /// pathInputs return nil (refused), so a future schema change fails closed.
+    static let knownFileToolKeys: [String: Set<String>] = [
+        "Read": ["file_path", "offset", "limit", "pages"],
+        "Glob": ["pattern", "path"],
+        "Grep": ["pattern", "path", "glob", "type", "output_mode", "-A", "-B", "-C", "-n", "-i",
+                 "context", "multiline", "head_limit", "offset"],
+    ]
+
+    /// String values of the path-like inputs. Glob's pattern can point anywhere, so it is included,
+    /// joined onto Glob's `path` when relative (Claude Code resolves it against `path`, not the cwd).
+    /// nil when a path key holds a non-string, or a file tool carries an unknown key, so the policy refuses it.
     static func pathInputs(toolName: String, input: [String: Any]) -> [String]? {
+        if let known = knownFileToolKeys[toolName], !Set(input.keys).isSubset(of: known) { return nil }
         var paths: [String] = []
         for key in pathKeys {
             guard let value = input[key] else { continue }
             guard let string = value as? String else { return nil }
             paths.append(string)
         }
-        if toolName == "Glob", let pattern = input["pattern"] as? String { paths.append(pattern) }
+        if toolName == "Glob", let value = input["pattern"] {
+            guard let pattern = value as? String else { return nil }
+            if let base = input["path"] as? String, !pattern.hasPrefix("/"), !pattern.hasPrefix("~") {
+                paths.append(base + "/" + pattern)
+            } else {
+                paths.append(pattern)
+            }
+        }
         return paths
     }
 
@@ -895,7 +933,7 @@ public enum StreamProtocol {
 - [ ] **Step 4: Run them and confirm they pass**
 
 Run: `swift test --filter StreamProtocolTests`
-Expected: PASS (11 tests).
+Expected: PASS (14 tests).
 
 - [ ] **Step 5: Commit**
 
@@ -1310,6 +1348,10 @@ final class BackgroundRunner {
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         "--model", model, "--permission-mode", "default",
         "--permission-prompt-tool", "stdio", "--setting-sources", "user",
+        // Only these built-in tools exist in the run. A skill's `allowed-tools` can't grant Bash,
+        // Write, Agent etc. behind the panel's back (verified 25/11: without this, a skill ran Bash
+        // unprompted). BackgroundPolicy allows Skill only because of this list.
+        "--tools", BackgroundPolicy.cliTools.joined(separator: ","),
     ]
 
     private let button: PanelButton
