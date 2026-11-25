@@ -1622,7 +1622,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         requested = true
         center.requestAuthorization(options: [.alert]) { granted, error in
             if !granted {
-                RunLog.append("\(RunLog.timestamp())\tnotifications not allowed: \(error?.localizedDescription ?? "denied")")
+                let stamp = ISO8601DateFormatter().string(from: Date())
+                RunLog.append("\(stamp)\tnotifications not allowed: \(error?.localizedDescription ?? "denied")")
             }
         }
     }
@@ -1692,15 +1693,29 @@ final class RunRegistry: ObservableObject {
     func status(for id: UUID) -> Status { statuses[id] ?? Status() }
 
     /// Starts a run unless this button already has one; returns false if it was already running.
+    /// Every press re-reads the settings files, so a rule added since the last run is caught.
     @discardableResult
     func start(_ button: PanelButton) -> Bool {
         guard runners[button.id] == nil else { return false }
         notifier.requestPermissionIfNeeded()
-        let runner = BackgroundRunner(button: button) { [weak self] outcome in
+        update(button.id) { $0.running = true; $0.failure = nil }
+        guard let executable = CLIPaths.claudeExecutable() else {
+            finished(button, .failed(reason: BackgroundRunner.notFoundReason, sessionId: nil))
+            return true
+        }
+        let disallowed: [String]
+        switch BackgroundRunner.prepare(settingsPath: NSHomeDirectory() + "/.claude/settings.json") {
+        case .failure(let refusal):
+            finished(button, .failed(reason: refusal.reason, sessionId: nil))
+            return true
+        case .success(let list):
+            disallowed = list
+        }
+        let runner = BackgroundRunner(button: button, disallowed: disallowed, executable: executable,
+                                      environment: CLIPaths.environment(), log: RunLog.append) { [weak self] outcome in
             self?.finished(button, outcome)
         }
         runners[button.id] = runner
-        update(button.id) { $0.running = true; $0.failure = nil }
         runner.start()
         return true
     }
@@ -1709,8 +1724,10 @@ final class RunRegistry: ObservableObject {
         runners[id]?.stop()
     }
 
+    /// Quit path: synchronous, so no `claude` process (or its connector children) outlives the panel.
+    /// Each run reports .stopped, which posts no notification.
     func stopAll() {
-        for runner in Array(runners.values) { runner.stop() }
+        BackgroundRunner.terminateAllForQuit(Array(runners.values))
     }
 
     func openLastResult(_ id: UUID) {
@@ -1725,6 +1742,7 @@ final class RunRegistry: ObservableObject {
     }
 
     private func finished(_ button: PanelButton, _ outcome: BackgroundRunner.Outcome) {
+        // Runs can't be (re)started while one is registered, so clearing by id is safe.
         runners[button.id] = nil
         switch outcome {
         case .finished(let sessionId, let text, let denied, let notReady):
