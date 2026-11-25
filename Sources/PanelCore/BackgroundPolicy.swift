@@ -8,7 +8,8 @@ public enum PolicyDecision: Equatable, Sendable {
 /// The read-only rule for background runs. Pure: it sees only the tool name, the tool's path
 /// inputs, the button folder and the home directory.
 public enum BackgroundPolicy {
-    public static let denyMessage = "Claude Panel background runs are read-only"
+    public static let denyMessage = "Claude Panel background runs are read-only: this tool can change or send data, so it isn't allowed."
+    public static let outsideFolderMessage = "Claude Panel background runs can only read files in this button's folder and ~/.claude, so this path isn't allowed."
     public static let readVerbs: Set<String> = ["get", "list", "search", "read", "query", "fetch"]
     /// The CLI's built-in tools for a background run. The runner passes exactly this list as
     /// `--tools`, which removes every other built-in tool. That is what makes allowing Skill
@@ -36,7 +37,7 @@ public enum BackgroundPolicy {
         if fileReaders.contains(toolName) {
             guard isSafeRoot(folder), isSafeRoot(home), let paths,
                   paths.allSatisfy({ isAllowedPath($0, folder: folder, home: home) }) else {
-                return .deny(denyMessage)
+                return .deny(outsideFolderMessage)
             }
             return .allow
         }

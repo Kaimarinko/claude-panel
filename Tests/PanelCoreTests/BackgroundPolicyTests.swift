@@ -110,7 +110,7 @@ struct BackgroundPolicyTests {
 
     @Test func readOutsideTheFolderIsDenied() throws {
         let t = try Tree()
-        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
         #expect(t.decide("Read", [t.outside + "/secret.txt"]) == deny)
         #expect(t.decide("Read", [t.folder + "/../outside/secret.txt"]) == deny)
         #expect(t.decide("Read", ["../outside/secret.txt"]) == deny)
@@ -120,7 +120,7 @@ struct BackgroundPolicyTests {
 
     @Test func symlinkOutOfTheFolderIsDenied() throws {
         let t = try Tree()
-        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
         #expect(t.decide("Read", [t.folder + "/link/secret.txt"]) == deny)
         #expect(t.decide("Glob", [t.folder + "/link/**/*"]) == deny)  // doesn't exist literally; its existing prefix is resolved
     }
@@ -129,26 +129,26 @@ struct BackgroundPolicyTests {
         let t = try Tree()
         #expect(t.decide("Read", [t.home + "/.claude/skills/demo/SKILL.md"]) == .allow)
         #expect(t.decide("Read", ["~/.claude/skills/demo/SKILL.md"]) == .allow)
-        #expect(t.decide("Read", [t.home + "/.claude/../outside.txt"]) == .deny(BackgroundPolicy.denyMessage))
+        #expect(t.decide("Read", [t.home + "/.claude/../outside.txt"]) == .deny(BackgroundPolicy.outsideFolderMessage))
     }
 
     @Test func nonStringPathIsDenied() throws {
         let t = try Tree()
-        #expect(t.decide("Read", nil) == .deny(BackgroundPolicy.denyMessage))
+        #expect(t.decide("Read", nil) == .deny(BackgroundPolicy.outsideFolderMessage))
     }
 
     // MARK: hardening
 
     @Test func emptyAndHomePathsAreDenied() throws {
         let t = try Tree()
-        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
         #expect(t.decide("Read", [""]) == deny)
         #expect(t.decide("Read", ["~"]) == deny)
     }
 
     @Test func dotDotAnywhereIsDenied() throws {
         let t = try Tree()
-        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
         #expect(t.decide("Read", [t.folder + "/link/../x"]) == deny)
         #expect(t.decide("Read", [t.folder + "/sub/../sub/notes.md"]) == deny)
         #expect(t.decide("Glob", [t.folder + "/**/../x"]) == deny)
@@ -157,7 +157,7 @@ struct BackgroundPolicyTests {
 
     @Test func unsafeRootsAreDenied() throws {
         let t = try Tree()
-        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
         #expect(BackgroundPolicy.decide(toolName: "Grep", paths: [], folder: "/", home: t.home) == deny)
         #expect(BackgroundPolicy.decide(toolName: "Read", paths: ["/etc/hosts"], folder: "/", home: t.home) == deny)
         #expect(BackgroundPolicy.decide(toolName: "Read", paths: [t.folder + "/sub/notes.md"], folder: t.folder, home: "") == deny)
@@ -168,7 +168,7 @@ struct BackgroundPolicyTests {
 
     @Test func dotClaudeAllowanceIsNarrow() throws {
         let t = try Tree()
-        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
         #expect(t.decide("Read", [t.home + "/.claude/history.jsonl"]) == deny)
         #expect(t.decide("Read", [t.home + "/.claude/projects/p/abc.jsonl"]) == deny)
         #expect(t.decide("Read", [t.home + "/.claude/file-history/a"]) == deny)
@@ -183,7 +183,7 @@ struct BackgroundPolicyTests {
 
     @Test func grepAndGlobOutsideTheFolderAreDenied() throws {
         let t = try Tree()
-        let deny = PolicyDecision.deny(BackgroundPolicy.denyMessage)
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
         #expect(t.decide("Grep", [t.outside]) == deny)
         #expect(t.decide("Glob", [t.outside + "/**/*"]) == deny)
     }
