@@ -26,6 +26,7 @@ public enum BackgroundPolicy {
         "import", "certify", "url", "webhook", "http", "request",
         "purge", "destroy", "drop", "revoke", "grant", "approve", "transition", "assign", "edit",
         "modify", "save", "sync", "rename", "enable", "disable", "install", "comment", "close",
+        "replace", "overwrite", "reset", "trigger", "invoke", "start", "stop", "deploy", "accept",
     ]
 
     /// - Parameter paths: the tool's path-like inputs (StreamProtocol.pathInputs); nil when one

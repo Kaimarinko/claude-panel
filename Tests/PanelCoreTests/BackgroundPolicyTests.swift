@@ -51,6 +51,15 @@ struct BackgroundPolicyTests {
         "mcp__x__get_and_purge_cache",
         "mcp__x__get_and_revoke_token",
         "mcp__x__list_and_close",
+        "mcp__x__get_and_reset",
+        "mcp__x__get_and_replace",
+        "mcp__x__read_and_overwrite",
+        "mcp__x__get_and_trigger",
+        "mcp__x__get_and_invoke",
+        "mcp__x__list_and_start",
+        "mcp__x__list_and_stop",
+        "mcp__x__get_and_deploy",
+        "mcp__x__get_and_accept",
         "Bash", "Write", "Edit", "NotebookEdit", "WebFetch", "WebSearch", "Agent", "Frobnicate",
     ])
     func everythingElseIsDenied(name: String) {
