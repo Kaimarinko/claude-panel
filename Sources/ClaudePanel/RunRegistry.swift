@@ -48,6 +48,7 @@ final class RunRegistry: ObservableObject {
                                       environment: CLIPaths.environment(), log: RunLog.append) { [weak self] outcome in
             self?.finished(button, outcome)
         }
+        // register before start(): a launch failure calls finished() synchronously, which clears it
         runners[button.id] = runner
         runner.start()
         return true
