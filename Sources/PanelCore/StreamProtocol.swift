@@ -2,7 +2,8 @@ import Foundation
 
 /// One line of the command-line Claude's stream-json output, reduced to what the panel uses.
 public enum StreamEvent: Equatable, Sendable {
-    case initialized(sessionId: String)
+    /// `tools` is empty when the init message has no `tools` array of strings.
+    case initialized(sessionId: String, permissionMode: String?, tools: [String])
     /// `paths` is nil (the policy refuses the call) when: a file tool (Read/Glob/Grep) carries a key
     /// outside its known set; its required key (`file_path` for Read, `pattern` for Glob/Grep) is
     /// missing or not a string; or an optional path key (`path`) isn't a string.
@@ -24,7 +25,8 @@ public enum StreamProtocol {
         switch type {
         case "system":
             if object["subtype"] as? String == "init", let id = object["session_id"] as? String {
-                return .initialized(sessionId: id)
+                return .initialized(sessionId: id, permissionMode: object["permissionMode"] as? String,
+                                    tools: object["tools"] as? [String] ?? [])
             }
             return .other
         case "control_request":

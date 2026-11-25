@@ -3,7 +3,7 @@ import Testing
 @testable import PanelCore
 
 struct StreamProtocolTests {
-    static let initLine = ##"{"type":"system","subtype":"init","session_id":"9a5131e1-f32c-4cf1-91c3-f630921c3c29","cwd":"/Users/kaimarinko/Desktop/Claude","model":"claude-opus-5-5","permissionMode":"default"}"##
+    static let initLine = ##"{"type":"system","subtype":"init","session_id":"9a5131e1-f32c-4cf1-91c3-f630921c3c29","cwd":"/Users/kaimarinko/Desktop/Claude","model":"claude-opus-5-5","permissionMode":"default","tools":["Read","Glob","Grep","ToolSearch","Skill","TodoWrite","mcp__metabase-mcp__search"]}"##
     static let hookLine = ##"{"type":"system","subtype":"hook_started","hook_name":"SessionStart:startup","session_id":"9a5131e1-f32c-4cf1-91c3-f630921c3c29"}"##
     static let granolaRequest = ##"{"type":"control_request","request_id":"ce659aaa-be5c-4247-b832-692a56e8adf9","request":{"subtype":"can_use_tool","tool_name":"mcp__claude_ai_Granola__search_meetings","display_name":"Search Meetings","input":{"from_date":"2026-11-22","to_date":"2026-11-25","attended_only":true,"limit":100},"decision_reason":"Your organization requires approval for this tool","tool_use_id":"toolu_011wiCkynrSdrnT2o6mqbTd5"}}"##
     static let readRequest = ##"{"type":"control_request","request_id":"r2","request":{"subtype":"can_use_tool","tool_name":"Read","input":{"file_path":"/etc/hosts"}}}"##
@@ -15,7 +15,20 @@ struct StreamProtocolTests {
     static let errorResult = ##"{"type":"result","subtype":"success","is_error":true,"result":"API Error: 400 claude_code_version_too_old","session_id":"d9eacd88-5fb4-4d12-b45b-9fd4f38ae851","permission_denials":[]}"##
 
     @Test func parsesInit() {
-        #expect(StreamProtocol.parse(Self.initLine) == .initialized(sessionId: "9a5131e1-f32c-4cf1-91c3-f630921c3c29"))
+        #expect(StreamProtocol.parse(Self.initLine) == .initialized(
+            sessionId: "9a5131e1-f32c-4cf1-91c3-f630921c3c29", permissionMode: "default",
+            tools: ["Read", "Glob", "Grep", "ToolSearch", "Skill", "TodoWrite", "mcp__metabase-mcp__search"]))
+    }
+
+    @Test func initWithoutModeOrToolsParsesAsNilAndEmpty() {
+        let line = ##"{"type":"system","subtype":"init","session_id":"s1"}"##
+        #expect(StreamProtocol.parse(line) == .initialized(sessionId: "s1", permissionMode: nil, tools: []))
+    }
+
+    @Test func initWithNonStringToolsParsesAsEmpty() {
+        // Fails closed: the runner's tripwire treats an empty tool list as unexpected.
+        let line = ##"{"type":"system","subtype":"init","session_id":"s1","permissionMode":"default","tools":["Read",7]}"##
+        #expect(StreamProtocol.parse(line) == .initialized(sessionId: "s1", permissionMode: "default", tools: []))
     }
 
     @Test func parsesAConnectorToolRequest() {

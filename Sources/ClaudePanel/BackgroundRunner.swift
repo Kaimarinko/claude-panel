@@ -135,7 +135,7 @@ final class BackgroundRunner {
 
     private func handle(_ line: String) {
         switch StreamProtocol.parse(line) {
-        case .initialized(let id):
+        case .initialized(let id, _, _):
             sessionId = id
         case .mcpStatus(_, let pending, _):
             if pending == 0 { sendPrompt() }
