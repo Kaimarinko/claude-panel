@@ -36,7 +36,12 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = title
         content.body = body
         if let sessionId { content.userInfo = ["sessionId": sessionId] }
-        center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        // Called on a background queue, like the authorisation handler above.
+        center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { @Sendable error in
+            guard let error else { return }
+            let stamp = ISO8601DateFormatter().string(from: Date())
+            RunLog.append("\(stamp)\tnotification not shown: \(error.localizedDescription)")
+        }
     }
 
     func open(sessionId: String) {
