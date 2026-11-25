@@ -14,13 +14,6 @@ public enum AllowRuleGuard {
     /// Kept as they are even though BackgroundPolicy would deny them. Approved by Kai on 25/11/2026.
     public static let approvedExceptions: Set<String> = ["mcp__metabase-mcp__execute", "mcp__metabase-mcp__retrieve"]
 
-    /// A missing file allows nothing extra; a file that exists but can't be read refuses.
-    public static func check(settingsAtPath path: String) -> Result<[String], Refusal> {
-        guard FileManager.default.fileExists(atPath: path) else { return check(settingsJSON: nil) }
-        guard let data = FileManager.default.contents(atPath: path) else { return .failure(Refusal(reason: unreadableReason)) }
-        return check(settingsJSON: data)
-    }
-
     /// - Parameter settingsJSON: the file's contents, or nil when there is no file.
     /// - Returns: the rules to disallow, in order, without duplicates.
     public static func check(settingsJSON: Data?) -> Result<[String], Refusal> {

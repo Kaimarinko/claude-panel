@@ -29,7 +29,8 @@ struct BackgroundRunnerTests {
             exit) exit 0 ;;
             late) ( sleep 0.7; printf '%s\n' "$result" ) & exit 0 ;;
             closeout) exec 1>&-; echo closed > "$FAKE_OUT"; sleep 1; exit 0 ;;
-            stop) sleep 30 & echo $! > "$FAKE_OUT" ;;
+            stop) ( trap '' TERM; exec sleep 30 ) & echo $! > "$FAKE_OUT" ;;
+            linger) printf '%s\n' "$result"; sleep 0.3; exit 0 ;;
             noinit-result) printf '%s\n' "$result" ;;
             noinit-assistant) printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[]},"session_id":"sess-1"}' ;;
             hang) ;;
@@ -49,6 +50,7 @@ struct BackgroundRunnerTests {
         let runner: BackgroundRunner
         let recorder: Recorder
         let dir: URL
+        let environment: [String: String]
         var out: URL { dir.appendingPathComponent("out.txt") }
         func outText() -> String? { try? String(contentsOf: out, encoding: .utf8) }
     }
@@ -65,11 +67,11 @@ struct BackgroundRunnerTests {
         environment.merge(env) { _, new in new }
         let recorder = Recorder()
         let button = PanelButton(name: "Test", prompt: "Say hi", folder: dir.path, mode: .background)
-        let runner = BackgroundRunner(button: button, executable: executable ?? script.path, arguments: arguments,
+        let runner = BackgroundRunner(button: button, executable: executable ?? script.path, rawArguments: arguments,
                                       environment: environment, runTimeout: runTimeout,
                                       log: { recorder.logs.append($0) },
                                       onFinish: { recorder.outcomes.append($0) })
-        return Fake(runner: runner, recorder: recorder, dir: dir)
+        return Fake(runner: runner, recorder: recorder, dir: dir, environment: environment)
     }
 
     func waitUntil(_ seconds: TimeInterval, _ condition: () -> Bool) async -> Bool {
@@ -142,6 +144,22 @@ struct BackgroundRunnerTests {
         #expect(lines == [String(cString: real), "-p", "--tools", "Read,Glob"])
     }
 
+    @Test func publicInitializerPassesTheLockedDownArguments() async throws {
+        let base = try makeFake(mode: "exit")
+        let argsFile = base.dir.appendingPathComponent("args.txt").path
+        var environment = base.environment
+        environment["FAKE_ARGS"] = argsFile
+        var outcomes: [BackgroundRunner.Outcome] = []
+        let runner = BackgroundRunner(button: PanelButton(name: "P", prompt: "hi", folder: base.dir.path),
+                                      disallowed: ["Bash", "Read(//etc/**)"],
+                                      executable: base.dir.appendingPathComponent("claude").path,
+                                      environment: environment, onFinish: { outcomes.append($0) })
+        runner.start()
+        #expect(await waitUntil(4) { !outcomes.isEmpty })
+        let lines = try String(contentsOfFile: argsFile, encoding: .utf8).split(separator: "\n").map(String.init)
+        #expect(Array(lines.dropFirst()) == BackgroundRunner.arguments(disallowed: ["Bash", "Read(//etc/**)"]))
+    }
+
     @Test func deniedToolGetsADenyAnswer() async throws {
         let fake = try makeFake(mode: "tool", env: ["FAKE_TOOL": "mcp__x__send_message"])
         fake.runner.start()
@@ -189,23 +207,50 @@ struct BackgroundRunnerTests {
         let grandchild = try #require(Int32(fake.outText()!.trimmingCharacters(in: .whitespacesAndNewlines)))
         fake.runner.stop()
         #expect(fake.recorder.outcomes == [.stopped])
-        #expect(await waitUntil(2.5) { Self.groupGone(pid) && Self.processGone(grandchild) })
+        try await Task.sleep(nanoseconds: 500_000_000)
+        #expect(!Self.processGone(grandchild), "the grandchild ignores SIGTERM, so only SIGKILL ends it")
+        #expect(await waitUntil(4) { Self.groupGone(pid) && Self.processGone(grandchild) })
         fake.runner.stop()
         #expect(fake.recorder.outcomes == [.stopped])
     }
 
-    @Test func terminateForQuitEndsTheGroupBeforeReturning() async throws {
+    func startStopModeFake() async throws -> (Fake, pid: Int32, grandchild: Int32) {
         let fake = try makeFake(mode: "stop")
         fake.runner.start()
         let pid = try #require(fake.runner.processIdentifier)
         #expect(await waitUntil(3) { (fake.outText() ?? "").hasSuffix("\n") })
         let grandchild = try #require(Int32(fake.outText()!.trimmingCharacters(in: .whitespacesAndNewlines)))
+        return (fake, pid, grandchild)
+    }
+
+    @Test func terminateAllForQuitEscalatesToSIGKILLBeforeReturning() async throws {
+        let (fake, pid, grandchild) = try await startStopModeFake()
         let started = ProcessInfo.processInfo.systemUptime
-        fake.runner.terminateForQuit()
-        #expect(ProcessInfo.processInfo.systemUptime - started < 2)
+        BackgroundRunner.terminateAllForQuit([fake.runner])
+        let elapsed = ProcessInfo.processInfo.systemUptime - started
+        // The grandchild ignores SIGTERM, so the full wait runs before SIGKILL.
+        #expect(elapsed >= 1.4 && elapsed < 2.5)
         #expect(fake.recorder.outcomes == [.stopped])
-        // SIGKILL has been sent to the group; allow a moment for reaping.
         #expect(await waitUntil(1) { Self.groupGone(pid) && Self.processGone(grandchild) })
+    }
+
+    @Test func terminateAllForQuitWaitsOnceForEveryRunAndReportsOnce() async throws {
+        let (a, pidA, childA) = try await startStopModeFake()
+        let (b, pidB, childB) = try await startStopModeFake()
+        let finished = try makeFake(mode: "tool", env: ["FAKE_TOOL": "mcp__x__get_thing"])
+        finished.runner.start()
+        #expect(await waitUntil(4) { !finished.recorder.outcomes.isEmpty })
+        let started = ProcessInfo.processInfo.systemUptime
+        BackgroundRunner.terminateAllForQuit([a.runner, b.runner, finished.runner])
+        #expect(ProcessInfo.processInfo.systemUptime - started < 2.5)
+        #expect(a.recorder.outcomes == [.stopped])
+        #expect(b.recorder.outcomes == [.stopped])
+        #expect(finished.recorder.outcomes.count == 1)
+        #expect(await waitUntil(1) {
+            Self.groupGone(pidA) && Self.groupGone(pidB) && Self.processGone(childA) && Self.processGone(childB)
+        })
+        BackgroundRunner.terminateAllForQuit([a.runner])
+        #expect(a.recorder.outcomes == [.stopped])
     }
 
     @Test func runTimeoutFailsAndEndsTheGroup() async throws {
@@ -255,12 +300,50 @@ struct BackgroundRunnerTests {
         #expect(await waitUntil(1.5) { Self.groupGone(pid) })
     }
 
-    @Test func readHandlersAreClearedAfterEOF() async throws {
-        let fake = try makeFake(mode: "tool", env: ["FAKE_TOOL": "mcp__x__get_thing"])
-        fake.runner.start()
-        let pid = try #require(fake.runner.processIdentifier)
-        #expect(await waitUntil(4) { !fake.recorder.outcomes.isEmpty })
-        #expect(await waitUntil(2) { Self.processGone(pid) && fake.runner.readHandlersCleared })
+    nonisolated static func openFDCount() -> Int {
+        (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1
+    }
+
+    final class Registry {
+        var runners: [Int: BackgroundRunner] = [:]
+        var outcomes: [Int: BackgroundRunner.Outcome] = [:]
+    }
+
+    @Test func runsReleasedFromOnFinishLeakNoDescriptors() async throws {
+        let baseline = Self.openFDCount()
+        let registry = Registry()
+        weak var lastRunner: BackgroundRunner?
+        var heldHandles: [FileHandle] = []
+        for i in 0..<5 {
+            // linger: the CLI keeps stdout open briefly after the result, so EOF arrives after the release.
+            let fake = try makeFake(mode: "linger")
+            // Rebuild with an onFinish that releases the runner, as the app's registry will.
+            let runner = BackgroundRunner(button: PanelButton(name: "R\(i)", prompt: "hi", folder: fake.dir.path),
+                                          executable: fake.dir.appendingPathComponent("claude").path,
+                                          rawArguments: [], environment: fake.environment,
+                                          onFinish: { outcome in
+                                              registry.outcomes[i] = outcome
+                                              registry.runners[i] = nil
+                                          })
+            registry.runners[i] = runner
+            // Process keeps the pipe alive after the runner goes; hold the handle to model that.
+            heldHandles.append(runner.stdoutReadHandle)
+            lastRunner = runner
+            runner.start()
+        }
+        #expect(await waitUntil(4) { registry.outcomes.count == 5 })
+        #expect(registry.runners.isEmpty)
+        #expect(registry.outcomes.values.allSatisfy {
+            if case .finished = $0 { return true } else { return false }
+        })
+        #expect(await waitUntil(3) { lastRunner == nil })
+        // Released runners' read handlers must not keep firing after EOF, even while their handle lives on.
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let calls = BackgroundRunner.readHandlerCalls.count
+        try await Task.sleep(nanoseconds: 500_000_000)
+        #expect(BackgroundRunner.readHandlerCalls.count - calls == 0)
+        heldHandles.removeAll()
+        #expect(await waitUntil(3) { Self.openFDCount() <= baseline }, "fds: baseline \(baseline), now \(Self.openFDCount())")
     }
 
     @Test func writeToAClosedStdinFailsAsLostContact() async throws {

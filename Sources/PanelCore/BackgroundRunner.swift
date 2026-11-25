@@ -10,11 +10,15 @@ public final class BackgroundRunner {
         case stopped
     }
 
-    public static let model = "claude-opus-5-5"
+    public nonisolated static let model = "claude-opus-5-5"
     /// For the app to report, without constructing a runner, when CLIPaths finds no CLI.
-    public static let notFoundReason = "Claude command line not found"
-    static let safetyReason = "Safety check failed: unexpected permission mode or tools"
-    static let baseArguments = [
+    public nonisolated static let notFoundReason = "Claude command line not found"
+    nonisolated static let safetyReason = "Safety check failed: unexpected permission mode or tools"
+    public nonisolated static let managedSettingsPath = "/Library/Application Support/ClaudeCode/managed-settings.json"
+    nonisolated static let managedUnreadableReason = "Couldn't read managed-settings.json"
+    nonisolated static let managedAllowReason = "Managed settings allow tools without asking; background runs won't start"
+    nonisolated static let extraDirectoriesReason = "Settings add directories (additionalDirectories); background runs won't start"
+    nonisolated static let baseArguments = [
         "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         // The explicit mode overrides a `defaultMode: bypassPermissions` in the user's settings.
         "--model", model, "--permission-mode", "default",
@@ -27,8 +31,67 @@ public final class BackgroundRunner {
 
     /// The CLI arguments for a run. `disallowed` comes from AllowRuleGuard and neutralises the user's
     /// allow rules, which the CLI would otherwise apply without asking the panel.
-    public static func arguments(disallowed: [String]) -> [String] {
+    public nonisolated static func arguments(disallowed: [String]) -> [String] {
         disallowed.isEmpty ? baseArguments : baseArguments + ["--disallowedTools", disallowed.joined(separator: ",")]
+    }
+
+    /// Checks the settings a run would load. Success carries the rules to disallow; failure means the run
+    /// must not start. User allow rules go through AllowRuleGuard; any managed allow rule refuses, as does
+    /// `permissions.additionalDirectories` in either file. Pass nil for a file that doesn't exist.
+    public nonisolated static func prepare(settingsJSON: Data?, managedSettingsJSON: Data?) -> Result<[String], AllowRuleGuard.Refusal> {
+        let disallowed: [String]
+        switch AllowRuleGuard.check(settingsJSON: settingsJSON) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let rules): disallowed = rules
+        }
+        if let settingsJSON {
+            // AllowRuleGuard has already refused a file whose permissions can't be read.
+            if isNonEmptyOrMalformedList(permissions(in: settingsJSON)?["additionalDirectories"]) {
+                return .failure(AllowRuleGuard.Refusal(reason: extraDirectoriesReason))
+            }
+        }
+        if let managedSettingsJSON {
+            guard let permissions = permissions(in: managedSettingsJSON) else {
+                return .failure(AllowRuleGuard.Refusal(reason: managedUnreadableReason))
+            }
+            if let allow = permissions["allow"] {
+                guard let rules = allow as? [Any] else { return .failure(AllowRuleGuard.Refusal(reason: managedUnreadableReason)) }
+                if !rules.isEmpty { return .failure(AllowRuleGuard.Refusal(reason: managedAllowReason)) }
+            }
+            if isNonEmptyOrMalformedList(permissions["additionalDirectories"]) {
+                return .failure(AllowRuleGuard.Refusal(reason: extraDirectoriesReason))
+            }
+        }
+        return .success(disallowed)
+    }
+
+    /// As `prepare(settingsJSON:managedSettingsJSON:)`, reading the files. A missing file counts as
+    /// absent; one that exists but can't be read refuses.
+    public nonisolated static func prepare(settingsPath: String, managedSettingsPath: String = managedSettingsPath)
+        -> Result<[String], AllowRuleGuard.Refusal> {
+        let user = readIfPresent(settingsPath)
+        if user.exists && user.data == nil { return .failure(AllowRuleGuard.Refusal(reason: AllowRuleGuard.unreadableReason)) }
+        let managed = readIfPresent(managedSettingsPath)
+        if managed.exists && managed.data == nil { return .failure(AllowRuleGuard.Refusal(reason: managedUnreadableReason)) }
+        return prepare(settingsJSON: user.data, managedSettingsJSON: managed.data)
+    }
+
+    nonisolated static func readIfPresent(_ path: String) -> (exists: Bool, data: Data?) {
+        guard FileManager.default.fileExists(atPath: path) else { return (false, nil) }
+        return (true, FileManager.default.contents(atPath: path))
+    }
+
+    /// The `permissions` object; empty when absent; nil when the JSON or that key isn't an object.
+    nonisolated static func permissions(in data: Data) -> [String: Any]? {
+        guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        guard let value = object["permissions"] else { return [:] }
+        return value as? [String: Any]
+    }
+
+    nonisolated static func isNonEmptyOrMalformedList(_ value: Any?) -> Bool {
+        guard let value else { return false }
+        guard let list = value as? [Any] else { return true }
+        return !list.isEmpty
     }
 
     private let button: PanelButton
@@ -63,16 +126,25 @@ public final class BackgroundRunner {
     private var startedAt = ProcessInfo.processInfo.systemUptime
 
     /// - Parameters:
+    ///   - disallowed: the success value of `prepare`; the runner builds its own locked-down arguments.
     ///   - executable: CLIPaths.claudeExecutable() in the app.
-    ///   - arguments: normally `BackgroundRunner.arguments(disallowed:)`.
     ///   - environment: the complete environment; nothing is inherited.
     ///   - log: receives one RunSummary.logLine when the run ends.
-    public init(button: PanelButton, executable: String, arguments: [String], environment: [String: String],
-                readyTimeout: TimeInterval = 20, runTimeout: TimeInterval = 600,
-                log: @escaping (String) -> Void = { _ in }, onFinish: @escaping @MainActor (Outcome) -> Void) {
+    ///   - onFinish: called exactly once, on the main actor.
+    public convenience init(button: PanelButton, disallowed: [String], executable: String, environment: [String: String],
+                            readyTimeout: TimeInterval = 20, runTimeout: TimeInterval = 600,
+                            log: @escaping (String) -> Void = { _ in }, onFinish: @escaping @MainActor (Outcome) -> Void) {
+        self.init(button: button, executable: executable, rawArguments: Self.arguments(disallowed: disallowed),
+                  environment: environment, readyTimeout: readyTimeout, runTimeout: runTimeout, log: log, onFinish: onFinish)
+    }
+
+    /// Takes the CLI arguments as given. For tests with a fake CLI only.
+    init(button: PanelButton, executable: String, rawArguments: [String], environment: [String: String],
+         readyTimeout: TimeInterval = 20, runTimeout: TimeInterval = 600,
+         log: @escaping (String) -> Void = { _ in }, onFinish: @escaping @MainActor (Outcome) -> Void) {
         self.button = button
         self.executable = executable
-        self.arguments = arguments
+        self.arguments = rawArguments
         self.environment = environment
         self.readyTimeout = readyTimeout
         self.runTimeout = runTimeout
@@ -80,8 +152,21 @@ public final class BackgroundRunner {
         self.onFinish = onFinish
     }
 
+    /// Test hook: counts read-handler invocations across all runners, so a test can show they stop at EOF.
+    final class ReadHandlerCounter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        func increment() { lock.lock(); value += 1; lock.unlock() }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+    }
+    nonisolated static let readHandlerCalls = ReadHandlerCounter()
+
     /// The CLI's pid once launched. Its process group has the same id.
     public var processIdentifier: Int32? { pid }
+
+    /// Test hook: lets a test hold the stdout read handle past the runner's release, as Process does
+    /// while the CLI is still running.
+    var stdoutReadHandle: FileHandle { stdoutPipe.fileHandleForReading }
 
     var readHandlersCleared: Bool {
         stdoutPipe.fileHandleForReading.readabilityHandler == nil && stderrPipe.fileHandleForReading.readabilityHandler == nil
@@ -115,11 +200,13 @@ public final class BackgroundRunner {
         // Handlers run on a background queue and clear themselves at EOF there, so they never spin
         // even if this runner is released first. DispatchQueue.main keeps chunks in order.
         stdoutPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            Self.readHandlerCalls.increment()
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.receive(data) } }
         }
         stderrPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            Self.readHandlerCalls.increment()
             let data = handle.availableData
             if data.isEmpty { handle.readabilityHandler = nil }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.receiveStderr(data) } }
@@ -137,16 +224,20 @@ public final class BackgroundRunner {
         terminateGroup()
     }
 
-    /// For app quit: reports .stopped if the run hasn't reported yet, sends SIGTERM to the process
-    /// group, waits up to 1.5s for it to go, then sends SIGKILL. Returns when that is done.
-    public func terminateForQuit() {
-        finish(.stopped)
-        closeStdin()
-        guard let pid else { return }
-        Self.signal(group: pid, SIGTERM)
+    /// For app quit. Every run that hasn't reported yet reports .stopped. SIGTERM goes to every process
+    /// group first, then one shared wait of up to 1.5s, then SIGKILL to the groups still there.
+    /// Returns when that is done.
+    public static func terminateAllForQuit(_ runners: [BackgroundRunner]) {
+        var groups: [pid_t] = []
+        for runner in runners {
+            runner.finish(.stopped)
+            runner.closeStdin()
+            if let pid = runner.pid { groups.append(pid) }
+        }
+        for pid in groups { signal(group: pid, SIGTERM) }
         let deadline = ProcessInfo.processInfo.systemUptime + 1.5
-        while kill(-pid, 0) == 0 && ProcessInfo.processInfo.systemUptime < deadline { usleep(50_000) }
-        Self.signal(group: pid, SIGKILL)
+        while groups.contains(where: groupExists) && ProcessInfo.processInfo.systemUptime < deadline { usleep(50_000) }
+        for pid in groups where groupExists(pid) { signal(group: pid, SIGKILL) }
     }
 
     // MARK: - Protocol
@@ -257,7 +348,9 @@ public final class BackgroundRunner {
     private func closeInputAfterResult() {
         closeStdin()
         guard let pid else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { Self.terminate(group: pid) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+            if Self.groupExists(pid) { Self.terminate(group: pid) }
+        }
     }
 
     private func terminateGroup() {
@@ -266,11 +359,19 @@ public final class BackgroundRunner {
         Self.terminate(group: pid)
     }
 
-    /// SIGTERM now, SIGKILL 3s later whatever happens: grandchildren may ignore SIGTERM.
+    /// SIGTERM now, SIGKILL 3s later if anything in the group is left: grandchildren may ignore SIGTERM.
     /// Only the pid is captured, so this runs even if the runner has been released.
     nonisolated static func terminate(group pid: pid_t) {
         signal(group: pid, SIGTERM)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { signal(group: pid, SIGKILL) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+            if groupExists(pid) { signal(group: pid, SIGKILL) }
+        }
+    }
+
+    /// False once every process in the group has gone (ESRCH), and for a group that isn't ours (EPERM),
+    /// so delayed signals are skipped when there is nothing left to end.
+    nonisolated static func groupExists(_ pid: pid_t) -> Bool {
+        pid > 1 && kill(-pid, 0) == 0
     }
 
     /// Foundation starts the CLI in its own process group (pgid == pid). ESRCH (already gone) is fine.

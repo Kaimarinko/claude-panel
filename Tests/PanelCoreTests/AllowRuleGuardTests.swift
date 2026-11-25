@@ -78,16 +78,4 @@ struct AllowRuleGuardTests {
     @Test func emptyRulesAreIgnored() {
         #expect(Self.check(["", "Bash"]) == .success(["Bash"]))
     }
-
-    @Test func readsTheFileAtAPath() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("arg-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(AllowRuleGuard.check(settingsAtPath: dir.path + "/missing.json") == .success([]))
-        #expect(AllowRuleGuard.check(settingsAtPath: dir.path)
-                == .failure(AllowRuleGuard.Refusal(reason: "Couldn't read ~/.claude/settings.json")))
-        let file = dir.appendingPathComponent("settings.json")
-        try Self.settings(allow: ["Bash"]).write(to: file)
-        #expect(AllowRuleGuard.check(settingsAtPath: file.path) == .success(["Bash"]))
-    }
 }
