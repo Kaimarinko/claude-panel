@@ -67,4 +67,13 @@ struct LinkBuilderTests {
         #expect(LinkBuilder.resumeURL(sessionId: "abc&x=1") == nil)
         #expect(LinkBuilder.resumeURL(sessionId: "") == nil)
     }
+
+    @Test func resumeURLLowercasesAnUppercaseUUID() {
+        #expect(LinkBuilder.resumeURL(sessionId: "79E0D2B4-A819-4823-AFDA-04CF44C187A3")?.absoluteString
+                == "claude://resume?session=79e0d2b4-a819-4823-afda-04cf44c187a3")
+    }
+
+    @Test func resumeURLRefusesATrailingNewline() {
+        #expect(LinkBuilder.resumeURL(sessionId: "79e0d2b4-a819-4823-afda-04cf44c187a3\n") == nil)
+    }
 }

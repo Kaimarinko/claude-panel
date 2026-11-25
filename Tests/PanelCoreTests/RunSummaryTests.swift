@@ -45,4 +45,32 @@ struct RunSummaryTests {
                                       sessionId: nil, outcome: "finished", seconds: 27, deniedTools: ["Bash", "Write"])
         #expect(line == "2026-11-25T10:00:00Z\tInbox count now\t-\tfinished\t27s\tblocked=Bash,Write")
     }
+
+    @Test func notLoggedInNeedsAnErrorOrALoginHint() {
+        #expect(RunSummary.failureReason(resultText: "Not logged in users can't see it", isError: false) == nil)
+        #expect(RunSummary.failureReason(resultText: "Not logged in · Please run /login", isError: false)
+                == "Not signed in: run claude auth login")
+    }
+
+    @Test func versionTooOldIsFoundAfterTrimming() {
+        #expect(RunSummary.failureReason(resultText: "\n  API Error: 400 claude_code_version_too_old", isError: false)
+                == "Claude command line too old: update the Claude app")
+    }
+
+    @Test func logLineSanitisesEveryField() {
+        let line = RunSummary.logLine(timestamp: "t\ts", buttonName: "n", sessionId: "s\nid",
+                                      outcome: "fin\tished\nx", seconds: 1, deniedTools: ["Ba\tsh,x", "W\nrite"])
+        #expect(!line.contains("\n"))
+        #expect(line.split(separator: "\t", omittingEmptySubsequences: false).count == 6)
+        #expect(line.hasSuffix("blocked=Ba shx,W rite"))
+    }
+
+    @Test func hashWithoutASpaceIsNotAHeading() {
+        #expect(RunSummary.body(resultText: "#1 priority", blockedCount: 0, connectorsNotReady: false) == "#1 priority")
+    }
+
+    @Test func punctuationOnlyLinesAreSkipped() {
+        #expect(RunSummary.body(resultText: "```\n---\nReal line\nSecond", blockedCount: 0, connectorsNotReady: false)
+                == "Real line\nSecond")
+    }
 }

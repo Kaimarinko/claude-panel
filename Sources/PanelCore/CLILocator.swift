@@ -7,7 +7,7 @@ public enum CLILocator {
         guard !parts.isEmpty else { return nil }
         var numbers: [Int] = []
         for part in parts {
-            guard !part.isEmpty, part.allSatisfy(\.isNumber), let n = Int(part) else { return nil }
+            guard !part.isEmpty, part.utf8.allSatisfy { $0 >= 48 && $0 <= 57 }, let n = Int(part) else { return nil }
             numbers.append(n)
         }
         return numbers
@@ -22,7 +22,8 @@ public enum CLILocator {
         return false
     }
 
-    /// The name with the highest version; names that aren't versions are ignored; ties keep the first.
+    /// The name with the highest version; names that aren't versions are ignored; ties keep the first
+    /// ("v2.1.331" and "2.1.331" tie, and the first wins).
     public static func newest(_ names: [String]) -> String? {
         var best: (name: String, version: [Int])?
         for name in names {

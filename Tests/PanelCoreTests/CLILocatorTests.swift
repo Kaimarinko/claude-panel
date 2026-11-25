@@ -25,4 +25,11 @@ struct CLILocatorTests {
         #expect(CLILocator.newest(["2.1", "2.1.0"]) == "2.1")
         #expect(CLILocator.newest(["2.1", "2.1.1"]) == "2.1.1")
     }
+
+    @Test func versionPartsAreAsciiDigitsWithoutOverflow() {
+        #expect(CLILocator.versionParts("99999999999999999999") == nil)
+        #expect(CLILocator.versionParts("+1.2") == nil)
+        #expect(CLILocator.versionParts("\u{0663}.1") == nil)
+        #expect(CLILocator.newest(["2.1.1", "99999999999999999999"]) == "2.1.1")
+    }
 }
