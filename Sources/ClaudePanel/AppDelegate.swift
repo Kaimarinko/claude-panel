@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: PanelController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Writing to a background run whose CLI already exited must fail softly, not kill the panel.
+        signal(SIGPIPE, SIG_IGN)
         // Guard against two copies (e.g. login item plus a manual launch).
         if let id = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 {
