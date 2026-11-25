@@ -17,57 +17,84 @@ struct PanelButtonTests {
         #expect(try JSONDecoder().decode(ButtonFile.self, from: data) == file)
     }
 
-    @Test func jsonWithoutAutoSendDecodesToFalse() throws {
-        let json = ##"{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"A","prompt":"p","icon":"play.fill","ringColor":"#8E8E93","folder":"/tmp"}"##
-        let button = try JSONDecoder().decode(PanelButton.self, from: Data(json.utf8))
-        #expect(button.autoSend == false)
+    private static let baseJSON = ##""id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"A","prompt":"p","icon":"play.fill","ringColor":"#8E8E93","folder":"/tmp""##
+
+    private func decode(_ extra: String) throws -> PanelButton {
+        let json = "{" + Self.baseJSON + extra + "}"
+        return try JSONDecoder().decode(PanelButton.self, from: Data(json.utf8))
     }
 
-    @Test func autoSendTrueRoundTrips() throws {
-        let button = PanelButton(name: "A", prompt: "a", autoSend: true)
+    @Test func jsonWithoutModeOrAutoSendDecodesToFill() throws {
+        #expect(try decode("").mode == .fill)
+    }
+
+    @Test func legacyAutoSendTrueDecodesToFillAndSend() throws {
+        #expect(try decode(##","autoSend":true"##).mode == .fillAndSend)
+    }
+
+    @Test func legacyAutoSendFalseDecodesToFill() throws {
+        #expect(try decode(##","autoSend":false"##).mode == .fill)
+    }
+
+    @Test func modeWinsOverLegacyAutoSend() throws {
+        #expect(try decode(##","mode":"background","autoSend":true"##).mode == .background)
+    }
+
+    @Test func unknownModeDecodesToFillInsteadOfFailing() throws {
+        #expect(try decode(##","mode":"teleport""##).mode == .fill)
+    }
+
+    @Test(arguments: PressMode.allCases)
+    func modeRoundTripsAndDropsTheLegacyKey(mode: PressMode) throws {
+        let button = PanelButton(name: "A", prompt: "a", mode: mode)
         let data = try JSONEncoder().encode(button)
-        #expect(String(decoding: data, as: UTF8.self).contains("\"autoSend\":true"))
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains("\"mode\":\"\(mode.rawValue)\""))
+        #expect(!text.contains("autoSend"))
         #expect(try JSONDecoder().decode(PanelButton.self, from: data) == button)
     }
 
-    @Test func autoSendDefaultsToFalse() {
-        #expect(PanelButton(name: "A", prompt: "a").autoSend == false)
+    @Test func modeDefaultsToFill() {
+        #expect(PanelButton(name: "A", prompt: "a").mode == .fill)
     }
 
-    @Test func defaultFolderWithAutoSendWillAutoSend() {
-        let b = PanelButton(name: "A", prompt: "a", autoSend: true)
+    @Test func defaultFolderFillAndSendWillAutoSend() {
+        let b = PanelButton(name: "A", prompt: "a", mode: .fillAndSend)
         #expect(b.autoSendEligible)
         #expect(b.willAutoSend)
+        #expect(!b.runsInBackground)
     }
 
     @Test func defaultFolderWithTrailingSlashWillAutoSend() {
-        let b = PanelButton(name: "A", prompt: "a", folder: PanelButton.defaultFolder + "/", autoSend: true)
+        let b = PanelButton(name: "A", prompt: "a", folder: PanelButton.defaultFolder + "/", mode: .fillAndSend)
         #expect(b.willAutoSend)
     }
 
     @Test func otherFolderNeverAutoSends() {
-        let b = PanelButton(name: "A", prompt: "a", folder: "/tmp/other", autoSend: true)
+        let b = PanelButton(name: "A", prompt: "a", folder: "/tmp/other", mode: .fillAndSend)
         #expect(!b.autoSendEligible)
         #expect(!b.willAutoSend)
     }
 
-    @Test func autoSendFalseNeverAutoSends() {
-        let b = PanelButton(name: "A", prompt: "a", autoSend: false)
-        #expect(b.autoSendEligible)
-        #expect(!b.willAutoSend)
+    @Test func fillAndBackgroundNeverAutoSend() {
+        #expect(!PanelButton(name: "A", prompt: "a", mode: .fill).willAutoSend)
+        #expect(!PanelButton(name: "A", prompt: "a", mode: .background).willAutoSend)
     }
 
-    @Test func sanitisedClearsAutoSendForOtherFolderAndKeepsItForDefault() {
-        let other = PanelButton(name: "A", prompt: "a", folder: "/tmp/other", autoSend: true).sanitised()
-        #expect(other.autoSend == false)
-        let def = PanelButton(name: "A", prompt: "a", autoSend: true).sanitised()
-        #expect(def.autoSend == true)
+    @Test func backgroundRunsInBackgroundInAnyFolder() {
+        #expect(PanelButton(name: "A", prompt: "a", folder: "/tmp/other", mode: .background).runsInBackground)
+    }
+
+    @Test func sanitisedDropsFillAndSendForOtherFolderOnly() {
+        #expect(PanelButton(name: "A", prompt: "a", folder: "/tmp/other", mode: .fillAndSend).sanitised().mode == .fill)
+        #expect(PanelButton(name: "A", prompt: "a", mode: .fillAndSend).sanitised().mode == .fillAndSend)
+        #expect(PanelButton(name: "A", prompt: "a", folder: "/tmp/other", mode: .background).sanitised().mode == .background)
     }
 
     @Test func willAutoSendImpliesLinkHasNoFolder() {
         let d = PanelButton.defaultFolder
         for folder in [d, d + "/", d + "/./"] {
-            let b = PanelButton(name: "A", prompt: "a b", folder: folder, autoSend: true)
+            let b = PanelButton(name: "A", prompt: "a b", folder: folder, mode: .fillAndSend)
             #expect(b.willAutoSend)
             let url = LinkBuilder.url(prompt: b.prompt, folder: LinkBuilder.linkFolder(for: b.folder))
             #expect(url != nil)

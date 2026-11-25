@@ -11,7 +11,7 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
     public var icon: String
     public var ringColor: String
     public var folder: String
-    public var autoSend: Bool
+    public var mode: PressMode
 
     public init(
         id: UUID = UUID(),
@@ -20,7 +20,7 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
         icon: String = PanelButton.defaultIcon,
         ringColor: String = PanelButton.defaultRingColor,
         folder: String = PanelButton.defaultFolder,
-        autoSend: Bool = false
+        mode: PressMode = .fill
     ) {
         self.id = id
         self.name = name
@@ -28,11 +28,13 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
         self.icon = icon
         self.ringColor = ringColor
         self.folder = folder
-        self.autoSend = autoSend
+        self.mode = mode
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, prompt, icon, ringColor, folder, autoSend
+        case id, name, prompt, icon, ringColor, folder, mode
+        /// Written by v1.1; read so old files keep their auto-send setting, never written.
+        case autoSend
     }
 
     public init(from decoder: Decoder) throws {
@@ -43,18 +45,35 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
         icon = try c.decode(String.self, forKey: .icon)
         ringColor = try c.decode(String.self, forKey: .ringColor)
         folder = try c.decode(String.self, forKey: .folder)
-        autoSend = try c.decodeIfPresent(Bool.self, forKey: .autoSend) ?? false
+        if let raw = try c.decodeIfPresent(String.self, forKey: .mode) {
+            // An unknown value (a newer build's mode) falls back to the safest behaviour.
+            mode = PressMode(rawValue: raw) ?? .fill
+        } else {
+            mode = (try c.decodeIfPresent(Bool.self, forKey: .autoSend) ?? false) ? .fillAndSend : .fill
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(prompt, forKey: .prompt)
+        try c.encode(icon, forKey: .icon)
+        try c.encode(ringColor, forKey: .ringColor)
+        try c.encode(folder, forKey: .folder)
+        try c.encode(mode, forKey: .mode)
     }
 
     /// Auto-send only works for the default folder: other folders show a trust prompt that an
     /// automatic Enter could accept.
     public var autoSendEligible: Bool { LinkBuilder.linkFolder(for: folder) == nil }
-    public var willAutoSend: Bool { autoSend && autoSendEligible }
+    public var willAutoSend: Bool { mode == .fillAndSend && autoSendEligible }
+    public var runsInBackground: Bool { mode == .background }
 
-    /// A copy that can never carry autoSend for an ineligible folder.
+    /// A copy that can never carry .fillAndSend for an ineligible folder.
     public func sanitised() -> PanelButton {
         var copy = self
-        if !autoSendEligible { copy.autoSend = false }
+        if copy.mode == .fillAndSend && !autoSendEligible { copy.mode = .fill }
         return copy
     }
 }

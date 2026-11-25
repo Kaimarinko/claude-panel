@@ -26,7 +26,7 @@ final class ButtonStoreTests {
         guard case .loaded(let buttons) = store.load() else { Issue.record("did not load"); return }
         #expect(buttons.count == 1)
         #expect(buttons[0].name == "Old")
-        #expect(buttons[0].autoSend == false)
+        #expect(buttons[0].mode == .fill)
     }
 
     @Test func saveThenLoadIsLossless() throws {

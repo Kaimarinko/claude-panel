@@ -17,7 +17,7 @@ struct ButtonEditorView: View {
         @Published var icon: String { didSet { saveError = nil } }
         @Published var ringColor: String { didSet { saveError = nil } }
         @Published var folder: String { didSet { saveError = nil } }
-        @Published var autoSend: Bool { didSet { saveError = nil } }
+        @Published var mode: PressMode { didSet { saveError = nil } }
         @Published var attempted = false
         @Published var saveError: String?
 
@@ -27,7 +27,7 @@ struct ButtonEditorView: View {
             icon = start.icon
             ringColor = start.ringColor
             folder = start.folder
-            autoSend = start.autoSend
+            mode = start.mode
         }
     }
 
@@ -40,7 +40,7 @@ struct ButtonEditorView: View {
     private var folderIsDefault: Bool { LinkBuilder.linkFolder(for: draft.folder) == nil }
 
     private var autoSendBinding: Binding<Bool> {
-        Binding(get: { draft.autoSend && folderIsDefault }, set: { draft.autoSend = $0 })
+        Binding(get: { draft.mode == .fillAndSend && folderIsDefault }, set: { draft.mode = $0 ? .fillAndSend : .fill })
     }
 
     private var validation: ValidationResult {
@@ -165,10 +165,10 @@ struct ButtonEditorView: View {
             button.icon = trimmedIcon
             button.ringColor = draft.ringColor
             button.folder = draft.folder
-            button.autoSend = draft.autoSend
+            button.mode = draft.mode
             ok = model.update(button.sanitised())
         } else {
-            ok = model.add(PanelButton(name: trimmedName, prompt: draft.prompt, icon: trimmedIcon, ringColor: draft.ringColor, folder: draft.folder, autoSend: draft.autoSend).sanitised())
+            ok = model.add(PanelButton(name: trimmedName, prompt: draft.prompt, icon: trimmedIcon, ringColor: draft.ringColor, folder: draft.folder, mode: draft.mode).sanitised())
         }
         if ok {
             onClose()
