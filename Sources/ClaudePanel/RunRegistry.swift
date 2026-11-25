@@ -25,16 +25,15 @@ final class RunRegistry: ObservableObject {
 
     func status(for id: UUID) -> Status { statuses[id] ?? Status() }
 
-    /// Starts a run unless this button already has one; returns false if it was already running.
+    /// Starts a run unless this button already has one.
     /// Every press re-reads the settings, skill and command files, so a rule added since the last run is caught.
-    @discardableResult
-    func start(_ button: PanelButton) -> Bool {
-        guard runners[button.id] == nil else { return false }
+    func start(_ button: PanelButton) {
+        guard runners[button.id] == nil else { return }
         notifier.requestPermissionIfNeeded()
         update(button.id) { $0.running = true; $0.failure = nil }
         guard let executable = CLIPaths.claudeExecutable() else {
             failBeforeLaunch(button, reason: BackgroundRunner.notFoundReason)
-            return true
+            return
         }
         // Skill and command files too: their allowed-tools can approve connector tools.
         let skillFiles = SkillFiles.read(SkillFiles.paths(home: NSHomeDirectory())) { path in
@@ -44,7 +43,7 @@ final class RunRegistry: ObservableObject {
         switch BackgroundRunner.prepare(settingsPath: NSHomeDirectory() + "/.claude/settings.json", skillFiles: skillFiles) {
         case .failure(let refusal):
             failBeforeLaunch(button, reason: refusal.reason)
-            return true
+            return
         case .success(let list):
             disallowed = list
         }
@@ -55,7 +54,6 @@ final class RunRegistry: ObservableObject {
         // register before start(): a launch failure calls finished() synchronously, which clears it
         runners[button.id] = runner
         runner.start()
-        return true
     }
 
     /// A failure before any runner exists: logged here, since only a runner logs its own end.
