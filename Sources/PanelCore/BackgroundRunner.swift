@@ -38,8 +38,10 @@ public final class BackgroundRunner {
     /// Checks the settings a run would load. Success carries the rules to disallow; failure means the run
     /// must not start. User allow rules go through AllowRuleGuard; any managed allow rule refuses, as does
     /// `permissions.additionalDirectories` in either file. Pass nil for a file that doesn't exist.
-    public nonisolated static func prepare(settingsJSON: Data?, managedSettingsJSON: Data?) -> Result<[String], AllowRuleGuard.Refusal> {
-        let disallowed: [String]
+    /// `skillFiles` (SkillFiles.read) go through SkillToolGuard; its rules follow the settings ones.
+    public nonisolated static func prepare(settingsJSON: Data?, managedSettingsJSON: Data?,
+                                           skillFiles: [String] = []) -> Result<[String], AllowRuleGuard.Refusal> {
+        var disallowed: [String]
         switch AllowRuleGuard.check(settingsJSON: settingsJSON) {
         case .failure(let refusal): return .failure(refusal)
         case .success(let rules): disallowed = rules
@@ -62,18 +64,22 @@ public final class BackgroundRunner {
                 return .failure(AllowRuleGuard.Refusal(reason: extraDirectoriesReason))
             }
         }
+        switch SkillToolGuard.check(files: skillFiles) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let rules): disallowed += rules.filter { !disallowed.contains($0) }
+        }
         return .success(disallowed)
     }
 
-    /// As `prepare(settingsJSON:managedSettingsJSON:)`, reading the files. A missing file counts as
-    /// absent; one that exists but can't be read refuses.
-    public nonisolated static func prepare(settingsPath: String, managedSettingsPath: String = managedSettingsPath)
-        -> Result<[String], AllowRuleGuard.Refusal> {
+    /// As `prepare(settingsJSON:managedSettingsJSON:skillFiles:)`, reading the settings files. A missing
+    /// file counts as absent; one that exists but can't be read refuses.
+    public nonisolated static func prepare(settingsPath: String, managedSettingsPath: String = managedSettingsPath,
+                                           skillFiles: [String] = []) -> Result<[String], AllowRuleGuard.Refusal> {
         let user = readIfPresent(settingsPath)
         if user.exists && user.data == nil { return .failure(AllowRuleGuard.Refusal(reason: AllowRuleGuard.unreadableReason)) }
         let managed = readIfPresent(managedSettingsPath)
         if managed.exists && managed.data == nil { return .failure(AllowRuleGuard.Refusal(reason: managedUnreadableReason)) }
-        return prepare(settingsJSON: user.data, managedSettingsJSON: managed.data)
+        return prepare(settingsJSON: user.data, managedSettingsJSON: managed.data, skillFiles: skillFiles)
     }
 
     nonisolated static func readIfPresent(_ path: String) -> (exists: Bool, data: Data?) {
