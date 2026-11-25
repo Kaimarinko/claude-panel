@@ -1,13 +1,45 @@
 # Claude Panel: background runs (design)
 
 Date: 25/11/2026
-Status: approved design, not yet built.
+Status: implemented (25/11/2026).
 
 ## Purpose
 
 A button can run its prompt in a background Claude session, so you stay in the app you're
 using. When the run finishes, a notification shows the start of the answer, and clicking it
 opens the full session in the Claude app.
+
+## Changes during the build
+
+Where the code differs from the design below, the code wins.
+
+- **`--tools` allowlist:** the CLI is started with `--tools Read,Glob,Grep,ToolSearch,Skill,TodoWrite`.
+  A live probe showed a skill's `allowed-tools` could run Bash unprompted. This also removes
+  the read-only shell commands the design had allowed.
+- **The connector verb rule:** the action name is split on `_`, `-`, `.` and camelCase, words
+  that repeat the server's name are skipped, any write or egress word denies, and every `__`
+  split of the tool name must pass. A bare `^(get|list|...)` prefix was too loose.
+- **Path rules tightened:** `~/.claude` is narrowed to skills, plugins, CLAUDE.md,
+  voice-profile.md and projects/*/memory. `..` is refused anywhere. Glob's path and pattern
+  are joined before checking. Unknown or alias input keys are refused, and required keys are
+  enforced.
+- **AllowRuleGuard and SkillToolGuard:** user allow rules and skill `allowed-tools` connector
+  entries that the policy would deny are passed as `--disallowedTools`. Runs refuse to start
+  for whole-connector or wildcard allow rules, managed-settings allow rules and
+  `additionalDirectories`. Allow rules are applied by the CLI before the panel is asked, so
+  the policy alone couldn't catch them.
+- **The init tripwire:** the init message must show the default permission mode and no
+  unexpected built-in tool. It fails closed when the init message is missing.
+- **Process-group kill:** SIGTERM then SIGKILL to the whole group, including after a result.
+  `terminateAllForQuit` also drains groups still pending, the app turns SIGTERM into a normal
+  quit so runs are stopped, and build.sh quits the app gracefully before replacing it.
+- **CLI selection:** a bundled build needs a `.verified` marker, and the environment adds
+  `LANG`. Node must have `npx`.
+- **BackgroundRunner moved into PanelCore,** so it is tested with fake-CLI scripts.
+- **The `autoSend` v1.1 mirror** is kept on save, so rolling back keeps auto-send.
+- **Two deny messages:** "outside this button's folder" for file reads, and "can change or
+  send data" for connector tools and the rest.
+- **Slash commands verified** to run in `-p` (see the premises).
 
 ## Verified premises (25/11/2026, on this Mac)
 
@@ -55,9 +87,9 @@ opens the full session in the Claude app.
   into the Claude app and opens it. Verified live by Kai.
 - **Slash commands run in background runs.** `-p "/keybindings-help"` was handled by the CLI
   itself, with 0 model turns. So the editor's slash note is shown only for the two fill-in modes.
-- **Not yet verified.**
-  - Whether `UNUserNotificationCenter` works for the cert-signed bundle. It's expected to; it
-    will be checked during the build.
+- **Notifications work for the cert-signed bundle** (verified on screen, 25/11/2026). A
+  notification posts and clicking it opens the session in Claude.
+- **Slash commands run in background runs** (verified on screen, 25/11/2026).
 
 ## Scope
 
@@ -160,8 +192,12 @@ Deny with "Claude Panel background runs are read-only":
 
 Allowed by Claude Code before the panel is asked:
 
-- read-only shell commands (`ls`, `cat`, `echo` and the like), which can read outside the folder
-- the 4 Metabase user rules
+- no shell commands: `--tools` removes Bash and every other built-in tool outside the allowlist
+- Kai's two approved Metabase exceptions, `execute` and `retrieve`, through his user settings
+  (`search` and `list` pass the policy anyway)
+
+Other user allow rules the policy would deny are passed as `--disallowedTools` (see the
+changes above).
 
 Known risk: a run that reads untrusted content could be steered into a read call that carries
 data out, such as an external search query. Background buttons are meant for prompts over

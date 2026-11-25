@@ -29,8 +29,12 @@ You don't need Xcode; Command Line Tools are enough. Two things that implies:
 ## Using it
 
 - **Add a button:** click the plus and fill in the name, prompt, icon, ring colour and folder.
-- **Run a button:** click it. A new Claude Code session opens with the prompt filled in,
-  and you press Enter in Claude.
+- **Run a button:** click it. What happens depends on the button's "When pressed" setting:
+  - **Fill in** (the default): a new Claude Code session opens with the prompt filled in,
+    and you press Enter in Claude.
+  - **Fill in and send:** as above, but the panel presses Enter for you. See "Auto-send".
+  - **Run in background:** the prompt runs out of sight and a notification tells you when it
+    is done. See "Background runs".
 - **Edit a button:** right-click it for Edit…, Duplicate and Delete….
 - **Reorder:** drag a button. A bar shows where it will land, between two buttons, and
   dropping on the plus moves it to the end.
@@ -41,10 +45,10 @@ You don't need Xcode; Command Line Tools are enough. Two things that implies:
 ## Auto-send
 
 A button can press Enter for you once Claude opens, so the prompt is sent without a second step.
-Tick "Send automatically" in the button editor. A small paper plane appears on the circle.
+Set "When pressed" to "Fill in and send" in the button editor. A small paper plane appears on the circle.
 
 - **Default folder only (~/Desktop/Claude).** Other folders make Claude show a trust prompt,
-  and an automatic Enter could accept it. The checkbox is disabled for them.
+  and an automatic Enter could accept it. "Fill in and send" can't stay selected for them.
 - **One-time permission.** Posting a keypress needs Accessibility: System Settings → Privacy &
   Security → Accessibility → Claude Panel. The first press shows the system prompt and only
   fills in the prompt; press Enter yourself that time, grant access, then press again.
@@ -59,16 +63,88 @@ Tick "Send automatically" in the button editor. A small paper plane appears on t
 - **It doesn't confirm the send worked.** It posts the key and stops.
 - **Use it for read-only prompts,** not ones that draft or send messages.
 
+## Background runs
+
+Set "When pressed" to "Run in background" and the button runs its prompt out of sight, so you
+stay in the app you're using. A moon badge marks these buttons.
+
+- **While it runs:** the ring becomes a spinning arc and the label reads "Running…". Pressing
+  the button again only flashes it. Right-click adds **Stop run**. Different buttons can run
+  at the same time, one run per button.
+- **When it finishes:** a notification shows the first two non-empty lines of the answer, plus
+  "N tools blocked (read-only)" if anything was refused. Click it to open the full session in
+  Claude. The button keeps a small dot until you open the result, from the notification or from
+  right-click **Open last result**.
+- **If it fails:** the label turns red ("Run failed") for 3 seconds, and the tooltip and the
+  notification give the reason. A run is stopped after 10 minutes ("Timed out").
+- **Any folder works,** because the command-line Claude doesn't show the trust prompt.
+- **Which Claude:** the command-line Claude bundled with the Claude app (the newest build that
+  is marked verified), running Opus 5.5. `~/.local/bin/claude` is only a fallback and is too old
+  for Opus 5.5 on this Mac.
+- **Notifications:** macOS asks for permission on the first background press.
+- **Slash-command skills work** in background runs (the editor's slash note only shows for the
+  two fill-in modes).
+
+### What read-only means
+
+A background run can look but not change anything. The CLI is started with
+`--tools Read,Glob,Grep,ToolSearch,Skill,TodoWrite`, so it has no shell, no web fetch and no
+file writes at all, and a skill's `allowed-tools` can't add them back. On top of that, the panel
+answers each tool request itself:
+
+- **Read, Glob and Grep** only work inside the button's folder and these ~/.claude paths:
+  `skills/`, `plugins/`, `CLAUDE.md`, `voice-profile.md` and `projects/*/memory/`. A `..` in a
+  path is refused anywhere, and so are unknown or alias input keys.
+- **Connector tools** only run when the action name starts with get, list, search, read, query
+  or fetch and contains no write word (send, update, create, execute, and so on).
+- **Everything else is refused,** with one of two messages: "outside this button's folder" for
+  file reads, or "can change or send data" for connector tools and the rest.
+
+### Your own settings
+
+- **Metabase:** `execute` and `retrieve` are approved exceptions, through the user settings.
+  Search and list pass the rule anyway.
+- **Other user allow rules** in `~/.claude/settings.json` that the rule would deny are passed
+  as `--disallowedTools`, so they can't bypass it. Skill `allowed-tools` connector entries the
+  rule would deny get the same treatment.
+- **Runs refuse to start** (and say why) if a user allow rule grants a whole connector or uses
+  a wildcard, if managed settings have any allow rule, or if settings add
+  `additionalDirectories`.
+- **Startup tripwire:** the CLI's init message must report the default permission mode and no
+  built-in tool outside the list above. Otherwise the run fails ("Safety check failed"),
+  including when no verified init message arrives before a tool request or an answer.
+
+### Stopping
+
+Stop run, quitting the panel, a reinstall (`./build.sh`) and SIGTERM all end the whole process
+group of every run: SIGTERM first, then SIGKILL 3 seconds later for anything still there.
+Quitting also waits for groups that are still draining.
+
+### Log
+
+`~/Library/Logs/ClaudePanel.log` gets one line per run: time, button name, session id, outcome,
+duration and the refused tool names. The answer text is never logged.
+
+### Known risk
+
+Point background buttons at your own data. A run that reads untrusted content (a web page, an
+email from outside) could be steered into a read-only call that carries data out, such as a
+search query. The rule stops writes, not that.
+
 ## Where things live
 
 - Buttons: `~/Library/Application Support/Claude Panel/buttons.json`
 - Previous version: `buttons.previous.json` in the same folder (one change back)
 - Position: `defaults read com.kaimarinko.claudepanel`
+- Background run log: `~/Library/Logs/ClaudePanel.log`
+- Each button stores its choice as `mode`. The v1.1 `autoSend` key is still written as a mirror
+  (true only for "Fill in and send"), so rolling back to v1.1 keeps auto-send. Old files with
+  only `autoSend` still load.
 
 ## Limits of the Claude app's link
 
 - **The prompt is filled in, not sent.** You press Enter.
-- **Slash commands don't run.** A leading `/` is turned into `／`, so write "Run the X skill"
+- **Slash commands don't run in the two fill-in modes** (background runs do run them). A leading `/` is turned into `／`, so write "Run the X skill"
   instead. Skills that only start from a typed slash command can't be launched from a
   button.
 - **Prompts are cut at 14,336 UTF-16 characters.**
@@ -79,6 +155,17 @@ Tick "Send automatically" in the button editor. A small paper plane appears on t
 
 ## Verified behaviour (24/11/2026 build)
 
+- **Background runs (25/11/2026):** checked on screen, all passing:
+  - a Granola count notified, and the click opened the session in Claude
+  - a prompt to write a file created no file
+  - a read of /etc/hosts was blocked and logged
+  - Stop run left no processes behind
+  - two runs at once
+  - quitting mid-run left no processes behind
+  - existing auto-send still works
+  - Open last result
+  - a slash-command skill runs in the background
+  - "Fill in and send" can't stay selected for a non-default folder
 - **Auto-send (25/11/2026):** checked on screen. It covers the Accessibility grant, sending on
   its own, a held Shift blocking the send, the checkbox disabling for other folders, and the badge.
   It also covers the races:
