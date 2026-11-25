@@ -61,6 +61,7 @@ if (( ! SIGNED )); then
 fi
 codesign -dr - "$STAGE"
 
+osascript -e 'quit app id "com.kaimarinko.claudepanel"' 2>/dev/null || true
 pkill -x ClaudePanel || true
 tries=0
 while pgrep -x ClaudePanel >/dev/null; do

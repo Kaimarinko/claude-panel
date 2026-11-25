@@ -5,10 +5,20 @@ import PanelCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var coordinator: PanelCoordinator?
     private var controller: PanelController?
+    /// Turns a plain SIGTERM (pkill, logout) into NSApp.terminate, so applicationWillTerminate still
+    /// stops the background runs. Held for the app's lifetime.
+    private var sigtermSource: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Writing to a background run whose CLI already exited must fail softly, not kill the panel.
         signal(SIGPIPE, SIG_IGN)
+        // SIGTERM's default action would skip applicationWillTerminate and orphan running `claude`
+        // process groups. Process resets signal dispositions for the CLIs it launches.
+        signal(SIGTERM, SIG_IGN)
+        let sigterm = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        sigterm.setEventHandler { NSApp.terminate(nil) }
+        sigterm.resume()
+        sigtermSource = sigterm
         // Guard against two copies (e.g. login item plus a manual launch).
         if let id = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 {
