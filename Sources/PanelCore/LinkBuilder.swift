@@ -42,4 +42,11 @@ public enum LinkBuilder {
     public static func isOverCap(_ prompt: String) -> Bool {
         prompt.utf16.count > promptCap
     }
+
+    /// `claude://resume?session=<uuid>`: imports a command-line session into the Claude app and
+    /// opens it (verified 25/11/2026). Only a UUID is accepted, so nothing else can be injected.
+    public static func resumeURL(sessionId: String) -> URL? {
+        guard UUID(uuidString: sessionId) != nil else { return nil }
+        return URL(string: "claude://resume?session=\(sessionId.lowercased())")
+    }
 }

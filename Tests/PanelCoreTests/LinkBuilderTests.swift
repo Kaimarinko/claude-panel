@@ -57,4 +57,14 @@ struct LinkBuilderTests {
         // Each 🙂 is 2 UTF-16 units: 7,169 of them = 14,338 units.
         #expect(LinkBuilder.isOverCap(String(repeating: "🙂", count: 7_169)))
     }
+
+    @Test func resumeURLForASessionId() {
+        #expect(LinkBuilder.resumeURL(sessionId: "79e0d2b4-a819-4823-afda-04cf44c187a3")?.absoluteString
+                == "claude://resume?session=79e0d2b4-a819-4823-afda-04cf44c187a3")
+    }
+
+    @Test func resumeURLRefusesAnythingButAUUID() {
+        #expect(LinkBuilder.resumeURL(sessionId: "abc&x=1") == nil)
+        #expect(LinkBuilder.resumeURL(sessionId: "") == nil)
+    }
 }
