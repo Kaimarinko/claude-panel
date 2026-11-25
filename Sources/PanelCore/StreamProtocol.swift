@@ -11,6 +11,8 @@ public enum StreamEvent: Equatable, Sendable {
     case otherControlRequest(requestId: String)
     case mcpStatus(requestId: String, pending: Int, total: Int)
     case result(text: String, isError: Bool, sessionId: String?, deniedTools: [String])
+    /// A model turn. Before a verified init it means the run's safety settings were never confirmed.
+    case assistant
     case other
 }
 
@@ -51,6 +53,8 @@ public enum StreamProtocol {
             let denied = (object["permission_denials"] as? [[String: Any]] ?? []).compactMap { $0["tool_name"] as? String }
             return .result(text: object["result"] as? String ?? "", isError: object["is_error"] as? Bool ?? false,
                            sessionId: object["session_id"] as? String, deniedTools: denied)
+        case "assistant":
+            return .assistant
         default:
             return .other
         }

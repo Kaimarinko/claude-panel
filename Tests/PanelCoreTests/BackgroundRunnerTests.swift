@@ -17,9 +17,11 @@ struct BackgroundRunnerTests {
         *'"mcp_status"'*)
           printf '%s\n' '{"type":"control_response","response":{"subtype":"success","request_id":"s","response":{"mcpServers":[{"name":"x","status":"connected"}]}}}' ;;
         *'"type":"user"'*)
-          printf '%s\n' "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"sess-1\",\"permissionMode\":\"$FAKE_PERMISSION_MODE\",\"tools\":[$FAKE_TOOLS]}"
+          case "$FAKE_MODE" in noinit*) ;; *)
+            printf '%s\n' "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"sess-1\",\"permissionMode\":\"$FAKE_PERMISSION_MODE\",\"tools\":[$FAKE_TOOLS]}" ;;
+          esac
           case "$FAKE_MODE" in
-            tool)
+            tool|noinit-tool)
               printf '%s\n' "{\"type\":\"control_request\",\"request_id\":\"req-1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"$FAKE_TOOL\",\"input\":{\"q\":\"a\"}}}"
               IFS= read -r answer
               printf '%s\n' "$answer" > "$FAKE_OUT"
@@ -28,6 +30,8 @@ struct BackgroundRunnerTests {
             late) ( sleep 0.7; printf '%s\n' "$result" ) & exit 0 ;;
             closeout) exec 1>&-; echo closed > "$FAKE_OUT"; sleep 1; exit 0 ;;
             stop) sleep 30 & echo $! > "$FAKE_OUT" ;;
+            noinit-result) printf '%s\n' "$result" ;;
+            noinit-assistant) printf '%s\n' '{"type":"assistant","message":{"role":"assistant","content":[]},"session_id":"sess-1"}' ;;
             hang) ;;
           esac ;;
       esac
@@ -225,6 +229,29 @@ struct BackgroundRunnerTests {
         #expect(await waitUntil(3) { !fake.recorder.outcomes.isEmpty })
         #expect(fake.recorder.outcomes == [.failed(reason: "Safety check failed: unexpected permission mode or tools",
                                                    sessionId: "sess-1")])
+        #expect(await waitUntil(1.5) { Self.groupGone(pid) })
+    }
+
+    @Test func toolRequestBeforeInitIsDeniedAndFailsTheRun() async throws {
+        let fake = try makeFake(mode: "noinit-tool", env: ["FAKE_TOOL": "mcp__x__get_thing"])
+        fake.runner.start()
+        let pid = try #require(fake.runner.processIdentifier)
+        #expect(await waitUntil(3) { !fake.recorder.outcomes.isEmpty })
+        #expect(fake.recorder.outcomes == [.failed(reason: BackgroundRunner.safetyReason, sessionId: nil)])
+        #expect(await waitUntil(2) { fake.outText() != nil })
+        let answer = try #require(fake.outText())
+        #expect(answer.contains(#""behavior":"deny""#))
+        #expect(answer.contains(#""request_id":"req-1""#))
+        #expect(await waitUntil(1.5) { Self.groupGone(pid) })
+    }
+
+    @Test(arguments: ["noinit-result", "noinit-assistant"])
+    func resultOrAssistantBeforeInitFailsTheRun(mode: String) async throws {
+        let fake = try makeFake(mode: mode)
+        fake.runner.start()
+        let pid = try #require(fake.runner.processIdentifier)
+        #expect(await waitUntil(3) { !fake.recorder.outcomes.isEmpty })
+        #expect(fake.recorder.outcomes == [.failed(reason: BackgroundRunner.safetyReason, sessionId: nil)])
         #expect(await waitUntil(1.5) { Self.groupGone(pid) })
     }
 

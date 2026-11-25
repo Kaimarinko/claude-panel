@@ -20,6 +20,11 @@ struct StreamProtocolTests {
             tools: ["Read", "Glob", "Grep", "ToolSearch", "Skill", "TodoWrite", "mcp__metabase-mcp__search"]))
     }
 
+    @Test func assistantMessageIsFlagged() {
+        let line = ##"{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hi"}]},"session_id":"s1"}"##
+        #expect(StreamProtocol.parse(line) == .assistant)
+    }
+
     @Test func initWithoutModeOrToolsParsesAsNilAndEmpty() {
         let line = ##"{"type":"system","subtype":"init","session_id":"s1"}"##
         #expect(StreamProtocol.parse(line) == .initialized(sessionId: "s1", permissionMode: nil, tools: []))
@@ -156,7 +161,7 @@ struct StreamProtocolTests {
         #expect(StreamProtocol.parse(Self.hookLine) == .other)
         #expect(StreamProtocol.parse("not json") == .other)
         #expect(StreamProtocol.parse("") == .other)
-        #expect(StreamProtocol.parse(##"{"type":"assistant","message":{}}"##) == .other)
+        #expect(StreamProtocol.parse(##"{"type":"user","message":{}}"##) == .other)
     }
 
     private func object(_ line: String) -> [String: Any]? {

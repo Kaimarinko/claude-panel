@@ -50,6 +50,9 @@ public final class BackgroundRunner {
     private var promptSent = false
     private var inputClosed = false
     private var connectorsNotReady = false
+    /// Set only when the init message passed the tripwire. Until then, anything that means the model
+    /// is working (a tool request, a model turn, a result) fails the run.
+    private var initVerified = false
     private var statusCounter = 0
     private var timeoutWork: DispatchWorkItem?
     private var finished = false
@@ -194,9 +197,16 @@ public final class BackgroundRunner {
             let builtIns = tools.filter { !$0.hasPrefix("mcp__") }
             if permissionMode != "default" || tools.isEmpty || !builtIns.allSatisfy(BackgroundPolicy.cliTools.contains) {
                 fail(Self.safetyReason)
+            } else {
+                initVerified = true
             }
         case .mcpStatus(_, let pending, _):
             if pending == 0 { sendPrompt() }
+        case .toolRequest(let id, _, _, _) where !initVerified:
+            write(StreamProtocol.deny(requestId: id, message: BackgroundPolicy.denyMessage))
+            fail(Self.safetyReason)
+        case .result where !initVerified, .assistant where !initVerified:
+            fail(Self.safetyReason)
         case .toolRequest(let id, let name, let inputJSON, let paths):
             switch BackgroundPolicy.decide(toolName: name, paths: paths, folder: button.folder, home: NSHomeDirectory()) {
             case .allow:
@@ -216,7 +226,7 @@ public final class BackgroundRunner {
                                  connectorsNotReady: connectorsNotReady))
             }
             closeInputAfterResult()
-        case .other:
+        case .assistant, .other:
             break
         }
     }
