@@ -44,13 +44,18 @@ struct PanelButtonTests {
         #expect(try decode(##","mode":"teleport""##).mode == .fill)
     }
 
+    @Test func nonStringModeFailsToDecode() {
+        #expect(throws: (any Error).self) { try decode(##","mode":1"##) }
+    }
+
     @Test(arguments: PressMode.allCases)
-    func modeRoundTripsAndDropsTheLegacyKey(mode: PressMode) throws {
+    func modeRoundTripsWithALegacyMirror(mode: PressMode) throws {
         let button = PanelButton(name: "A", prompt: "a", mode: mode)
         let data = try JSONEncoder().encode(button)
         let text = String(decoding: data, as: UTF8.self)
         #expect(text.contains("\"mode\":\"\(mode.rawValue)\""))
-        #expect(!text.contains("autoSend"))
+        #expect(text.contains("\"autoSend\":true") == (mode == .fillAndSend))
+        #expect(text.contains("\"autoSend\":false") == (mode != .fillAndSend))
         #expect(try JSONDecoder().decode(PanelButton.self, from: data) == button)
     }
 

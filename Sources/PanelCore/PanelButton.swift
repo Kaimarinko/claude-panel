@@ -33,7 +33,7 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, prompt, icon, ringColor, folder, mode
-        /// Written by v1.1; read so old files keep their auto-send setting, never written.
+        /// Written as a mirror for v1.1 (which ignores `mode`); read only when `mode` is absent.
         case autoSend
     }
 
@@ -46,7 +46,8 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
         ringColor = try c.decode(String.self, forKey: .ringColor)
         folder = try c.decode(String.self, forKey: .folder)
         if let raw = try c.decodeIfPresent(String.self, forKey: .mode) {
-            // An unknown value (a newer build's mode) falls back to the safest behaviour.
+            // An unknown value (a newer build's mode) falls back to the safest behaviour; it is deliberately
+            // not kept, so a newer build's mode can't run under this build's rules.
             mode = PressMode(rawValue: raw) ?? .fill
         } else {
             mode = (try c.decodeIfPresent(Bool.self, forKey: .autoSend) ?? false) ? .fillAndSend : .fill
@@ -62,6 +63,7 @@ public struct PanelButton: Codable, Identifiable, Equatable, Sendable {
         try c.encode(ringColor, forKey: .ringColor)
         try c.encode(folder, forKey: .folder)
         try c.encode(mode, forKey: .mode)
+        try c.encode(mode == .fillAndSend, forKey: .autoSend)   // read only by v1.1; mode wins on decode
     }
 
     /// Auto-send only works for the default folder: other folders show a trust prompt that an

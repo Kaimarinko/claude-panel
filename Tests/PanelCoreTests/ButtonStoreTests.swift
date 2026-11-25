@@ -29,10 +29,22 @@ final class ButtonStoreTests {
         #expect(buttons[0].mode == .fill)
     }
 
+    @Test func v11AutoSendFileMigratesAndKeepsTheLegacyMirrorOnSave() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let json = ##"{"version":1,"buttons":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"Old","prompt":"p","icon":"play.fill","ringColor":"#8E8E93","folder":"\##(PanelButton.defaultFolder)","autoSend":true}]}"##
+        try Data(json.utf8).write(to: store.fileURL)
+        guard case .loaded(let buttons) = store.load() else { Issue.record("did not load"); return }
+        #expect(buttons[0].mode == .fillAndSend)
+        try store.save(buttons, expectedSnapshot: try Data(contentsOf: store.fileURL))
+        let text = String(decoding: try Data(contentsOf: store.fileURL), as: UTF8.self)
+        #expect(text.contains("\"mode\""))
+        #expect(text.contains("\"autoSend\""))
+    }
+
     @Test func saveThenLoadIsLossless() throws {
         let buttons = [
             PanelButton(name: "Inbox", prompt: "Run the daily-inbox-triage skill\nthen stop", icon: "tray.full", ringColor: "#34C759", folder: "/tmp/a b"),
-            PanelButton(name: "🙂", prompt: "a&b", folder: "/x"),
+            PanelButton(name: "🙂", prompt: "a&b", folder: "/x", mode: .background),
         ]
         try store.save(buttons, expectedSnapshot: nil)
         #expect(store.load() == .loaded(buttons))
