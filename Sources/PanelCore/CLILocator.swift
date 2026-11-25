@@ -7,7 +7,7 @@ public enum CLILocator {
         guard !parts.isEmpty else { return nil }
         var numbers: [Int] = []
         for part in parts {
-            guard !part.isEmpty, part.utf8.allSatisfy { $0 >= 48 && $0 <= 57 }, let n = Int(part) else { return nil }
+            guard !part.isEmpty, part.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }), let n = Int(part) else { return nil }
             numbers.append(n)
         }
         return numbers
