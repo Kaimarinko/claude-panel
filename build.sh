@@ -21,7 +21,9 @@ while true; do
         print -r -- "$TEST_OUT" | tail -5
         break
     fi
-    if [[ "$TEST_OUT" == *"plugin for module 'TestingMacros' not found"* ]]; then
+    # Two forms of the same Command Line Tools flake: the macro plugin not loading, and the
+    # compiler crashing with "error: fatalError" while building the tests. Neither is a test failure.
+    if [[ "$TEST_OUT" == *"plugin for module 'TestingMacros' not found"* || "$TEST_OUT" == *"error: fatalError"* ]]; then
         if (( attempt >= 6 )); then
             print -r -- "$TEST_OUT"
             echo "build.sh: swift test hit the TestingMacros toolchain flake on all 6 attempts" >&2

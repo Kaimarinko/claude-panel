@@ -9,7 +9,7 @@ public enum PolicyDecision: Equatable, Sendable {
 /// inputs, the button folder and the home directory.
 public enum BackgroundPolicy {
     public static let denyMessage = "Claude Panel background runs are read-only: this tool can change or send data, so it isn't allowed."
-    public static let outsideFolderMessage = "Claude Panel background runs can only read files in this button's folder and ~/.claude, so this path isn't allowed."
+    public static let outsideFolderMessage = "Claude Panel background runs can only read files in this button's folder and these parts of ~/.claude: skills, plugins, CLAUDE.md, voice-profile.md, project memory and scheduled-tasks. This path isn't one of them."
     public static let readVerbs: Set<String> = ["get", "list", "search", "read", "query", "fetch"]
     /// The CLI's built-in tools for a background run. The runner passes exactly this list as
     /// `--tools`, which removes every other built-in tool. That is what makes allowing Skill
@@ -105,7 +105,9 @@ public enum BackgroundPolicy {
     /// Denies empty paths, bare `~`, and any path with a `..` component (before or after
     /// wildcards). Otherwise allows a path that, with symlinks resolved, is inside the button
     /// folder, or that (standardised, not symlink-resolved) is one of the allowed ~/.claude
-    /// locations: skills/, plugins/, CLAUDE.md, voice-profile.md, projects/<dir>/memory/.
+    /// locations: skills/, plugins/, CLAUDE.md, voice-profile.md, projects/<dir>/memory/,
+    /// scheduled-tasks/<task>/ (read-only, so a run can report a task's state; changing it is
+    /// a follow-up step in the Claude app).
     /// ~/.claude is not symlink-resolved on purpose: skills entries are Kai's own symlinks into
     /// his skill repos, which can live outside the button folder.
     static func isAllowedPath(_ raw: String, folder: String, home: String) -> Bool {
@@ -122,6 +124,7 @@ public enum BackgroundPolicy {
         if rel == "CLAUDE.md" || rel == "voice-profile.md" { return true }
         if rel.hasPrefix("skills/") || rel.hasPrefix("plugins/") { return true }
         let parts = rel.split(separator: "/", omittingEmptySubsequences: true)
+        if parts.count >= 2 && parts[0] == "scheduled-tasks" { return true }
         return parts.count >= 3 && parts[0] == "projects" && parts[2] == "memory"
     }
 

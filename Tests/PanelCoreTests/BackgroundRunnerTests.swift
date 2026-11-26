@@ -22,9 +22,14 @@ struct BackgroundRunnerTests {
           esac
           case "$FAKE_MODE" in
             tool|noinit-tool)
+              # The runner may group-SIGTERM right after answering (noinit-tool), so hold TERM off
+              # until the answer is saved, and save it atomically: the test must never read a
+              # half-written file. The fake then exits by itself.
+              trap '' TERM
               printf '%s\n' "{\"type\":\"control_request\",\"request_id\":\"req-1\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"$FAKE_TOOL\",\"input\":{\"q\":\"a\"}}}"
               IFS= read -r answer
-              printf '%s\n' "$answer" > "$FAKE_OUT"
+              printf '%s\n' "$answer" > "$FAKE_OUT.tmp" && mv "$FAKE_OUT.tmp" "$FAKE_OUT"
+              trap - TERM
               printf '%s\n' "$result" ;;
             exit) exit 0 ;;
             late) ( sleep 0.7; printf '%s\n' "$result" ) & exit 0 ;;

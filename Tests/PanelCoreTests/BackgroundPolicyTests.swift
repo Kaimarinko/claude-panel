@@ -181,6 +181,25 @@ struct BackgroundPolicyTests {
         #expect(t.decide("Read", [t.home + "/.claude/voice-profile.md"]) == .allow)
     }
 
+    /// Read-only access so a run can report whether a scheduled task already processed something
+    /// (e.g. granola-watcher's processed_ids). Writing it is a follow-up step in the Claude app.
+    @Test func scheduledTaskFilesAreReadableButNotTheirNeighbours() throws {
+        let t = try Tree()
+        let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
+        let watcher = t.home + "/.claude/scheduled-tasks/granola-watcher"
+        #expect(t.decide("Read", [watcher + "/state.json"]) == .allow)
+        #expect(t.decide("Glob", [watcher, watcher + "/state.json"]) == .allow)   // the exact call the Transcript run made
+        #expect(t.decide("Read", [t.home + "/.claude/scheduled-tasks"]) == deny)  // the folder itself, not a task
+        #expect(t.decide("Read", [t.home + "/.claude/scheduled-tasksX/a"]) == deny)
+        #expect(t.decide("Read", [t.home + "/.claude/scheduled-tasks/../history.jsonl"]) == deny)
+    }
+
+    @Test func outsideFolderMessageNamesTheRealAllowance() {
+        let m = BackgroundPolicy.outsideFolderMessage
+        for place in ["skills", "plugins", "memory", "scheduled-tasks"] { #expect(m.contains(place)) }
+        #expect(!m.contains("and ~/.claude,"))  // the old wording implied all of ~/.claude
+    }
+
     @Test func grepAndGlobOutsideTheFolderAreDenied() throws {
         let t = try Tree()
         let deny = PolicyDecision.deny(BackgroundPolicy.outsideFolderMessage)
