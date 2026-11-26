@@ -20,7 +20,9 @@ Where the code differs from the design below, the code wins.
   that repeat the server's name are skipped, any write or egress word denies, and every `__`
   split of the tool name must pass. A bare `^(get|list|...)` prefix was too loose.
 - **Path rules tightened:** `~/.claude` is narrowed to skills, plugins, CLAUDE.md,
-  voice-profile.md and projects/*/memory. `..` is refused anywhere. Glob's path and pattern
+  voice-profile.md and projects/*/memory, plus scheduled-tasks/ (read only, added 26/11/2026 so
+  the Transcript button can report granola-watcher's state; marking a meeting processed moved to
+  the follow-up). `..` is refused anywhere. Glob's path and pattern
   are joined before checking. Unknown or alias input keys are refused, and required keys are
   enforced.
 - **AllowRuleGuard and SkillToolGuard:** user allow rules and skill `allowed-tools` connector

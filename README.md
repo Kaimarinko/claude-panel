@@ -93,8 +93,13 @@ file writes at all, and a skill's `allowed-tools` can't add them back. On top of
 answers each tool request itself:
 
 - **Read, Glob and Grep** only work inside the button's folder and these ~/.claude paths:
-  `skills/`, `plugins/`, `CLAUDE.md`, `voice-profile.md` and `projects/*/memory/`. A `..` in a
-  path is refused anywhere, and so are unknown or alias input keys.
+  `skills/`, `plugins/`, `CLAUDE.md`, `voice-profile.md`, `projects/*/memory/` and
+  `scheduled-tasks/` (so a run can report a scheduled task's state, such as whether the
+  granola-watcher already processed a meeting). A `..` in a path is refused anywhere, and so are
+  unknown or alias input keys.
+- **Nothing is written.** A step that changes a file, such as marking a meeting processed, belongs
+  in the follow-up: open the result in Claude, pick the action, and it runs there with the app's
+  usual permissions.
 - **Connector tools** only run when the action name starts with get, list, search, read, query
   or fetch and contains no write word (send, update, create, execute, and so on).
 - **Everything else is refused,** with one of two messages: "outside this button's folder" for
