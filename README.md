@@ -1,7 +1,10 @@
 # Claude Panel
 
-A floating macOS panel of buttons. Each button opens a new Claude Code session in the
-Claude desktop app with a saved prompt filled in, ready to send.
+A floating macOS panel of one-click buttons for Claude Code. Each button holds a saved prompt: it can open a new session ready to send, send it for you, or run it in the background while you keep working and notify you when it's done. I use it after every meeting to turn the transcript into next steps, drafted emails and escalation paths without leaving what I'm doing.
+
+![Claude Panel](docs/images/panel.png)
+
+Native Swift (SwiftUI + AppKit), Swift Testing, no Xcode needed. The panel hides itself from screen shares and recordings; launch it with `--demo` for six made-up buttons in a window that screenshots can see. Design notes are in `docs/`.
 
 Design: `docs/superpowers/specs/2026-11-24-claude-panel-design.md`
 Plan: `docs/superpowers/plans/2026-11-24-claude-panel.md`
