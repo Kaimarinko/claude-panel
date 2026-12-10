@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuse commits that add employer-specific terms (blocklist lives outside the repo).
+# Kai's own handle is allowed: it appears in the bundle id and repo URLs.
+repo=$(git rev-parse --show-toplevel) || exit 1
+terms=$(mktemp) || exit 1
+grep -v -i -x 'kaimarinko' "$HOME/.config/claude-kit/blocked-terms.txt" > "$terms"
+CLAUDE_KIT_TERMS="$terms" python3 -I "$repo/guard/check_terms.py" --staged
+status=$?
+rm -f "$terms"
+exit $status
