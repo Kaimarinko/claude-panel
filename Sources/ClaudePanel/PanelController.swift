@@ -19,11 +19,14 @@ final class PanelController {
     private var observers: [NSObjectProtocol] = []
     private var isHovering = false
     private var isPlacingProgrammatically = false
+    /// Demo mode stays fully opaque so screenshots aren't washed out.
+    private let restingAlpha: CGFloat
 
-    init(coordinator: PanelCoordinator) {
+    init(coordinator: PanelCoordinator, capturable: Bool = false) {
         self.coordinator = coordinator
+        restingAlpha = capturable ? 1 : Self.restingAlpha
         let size = PanelController.size(for: coordinator.model.state)
-        panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: size))
+        panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: size), capturable: capturable)
         anchorView = HoverContainerView(frame: NSRect(origin: .zero, size: size))
         anchorView.wantsLayer = true
         anchorView.layer?.cornerRadius = 22
@@ -53,7 +56,7 @@ final class PanelController {
             ])
         }
         panel.contentView = anchorView
-        panel.alphaValue = Self.restingAlpha
+        panel.alphaValue = restingAlpha
 
         anchorView.onHoverChange = { [weak self] hovering in
             self?.isHovering = hovering
@@ -173,7 +176,7 @@ final class PanelController {
     }
 
     private func updateAlpha() {
-        let target: CGFloat = (isHovering || coordinator.editorOpen) ? 1 : Self.restingAlpha
+        let target: CGFloat = (isHovering || coordinator.editorOpen) ? 1 : restingAlpha
         let panel = self.panel
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Self.fadeDuration

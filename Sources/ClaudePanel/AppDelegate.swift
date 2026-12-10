@@ -19,24 +19,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sigterm.setEventHandler { NSApp.terminate(nil) }
         sigterm.resume()
         sigtermSource = sigterm
+        // Demo mode (`--demo`): made-up buttons in a throwaway file, capturable window, may run beside
+        // the real panel, never touches login items.
+        let demo = DemoMode.isRequested(CommandLine.arguments)
         // Guard against two copies (e.g. login item plus a manual launch).
-        if let id = Bundle.main.bundleIdentifier,
+        if !demo, let id = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: id).count > 1 {
             NSApp.terminate(nil)
             return
         }
         installMainMenu()
-        let model = PanelModel(store: ButtonStore.defaultStore())
+        let store: ButtonStore
+        if demo {
+            // Never fall back to the real buttons in a capturable window.
+            guard let demoStore = try? DemoMode.makeStore() else {
+                NSApp.terminate(nil)
+                return
+            }
+            store = demoStore
+        } else {
+            store = ButtonStore.defaultStore()
+        }
+        let model = PanelModel(store: store)
         // Only a bundled app may touch login items; `swift run` must never register a debug binary.
         var loginItem: LoginItem?
-        if Bundle.main.bundleURL.pathExtension == "app" {
+        if !demo, Bundle.main.bundleURL.pathExtension == "app" {
             let item = LoginItem()
             item.applyFirstLaunchDefault()
             loginItem = item
         }
         let runs = RunRegistry(notifier: Notifier())
         let coordinator = PanelCoordinator(model: model, loginItem: loginItem, runs: runs)
-        let controller = PanelController(coordinator: coordinator)
+        let controller = PanelController(coordinator: coordinator, capturable: demo)
         coordinator.controller = controller
         self.coordinator = coordinator
         self.controller = controller

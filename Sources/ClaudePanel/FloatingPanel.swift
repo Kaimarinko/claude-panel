@@ -1,7 +1,8 @@
 import AppKit
 
 final class FloatingPanel: NSPanel {
-    init(contentRect: NSRect) {
+    /// `capturable` is true only in demo mode (`--demo`), so README screenshots can see the panel.
+    init(contentRect: NSRect, capturable: Bool = false) {
         super.init(
             contentRect: contentRect,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -21,7 +22,7 @@ final class FloatingPanel: NSPanel {
         becomesKeyOnlyIfNeeded = true
         appearance = NSAppearance(named: .darkAqua)
         // Best effort: newer macOS may ignore this for ScreenCaptureKit (Zoom/Meet). Best effort; see README 'Verified behaviour'.
-        sharingType = .none
+        sharingType = capturable ? .readOnly : .none
     }
 
     override var canBecomeKey: Bool { true }
